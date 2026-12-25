@@ -114,7 +114,7 @@ apk add luci-app-tailscale-magicdns
 ```
 
 装好后在 **服务 → Tailscale MagicDNS** 打开页面，点 **立即同步** 可以手动
-刷新；默认每 300 秒检查一次，tailnet 改名或 Tailscale 接口重新上线时也会
+刷新；默认每 60 秒检查一次，tailnet 改名或 Tailscale 接口重新上线时也会
 自动同步。安装脚本会立即执行一次同步，并重载 dnsmasq；它只增删
 `/etc/config/dhcp` 里 `*.ts.net` 相关的 `server`、`rebind_domain` 和 DHCP
 option 119，其他 dnsmasq 配置保持不变。
@@ -154,8 +154,8 @@ MagicDNS 的 `*.ts.net` 后缀由 Tailscale 服务端分配，**不能自定义*
 本来就是直接问路由器的 dnsmasq。
 
 资源占用：后台只有一个 busybox `sh` 循环（RSS 约 1 MB，其中约 0.9 MB 是与
-系统其它 busybox 进程共享的代码页，独占部分约 60 KB），每 300 秒执行一次
-同步，单次约 0.1–0.2 秒 CPU 时间；页面是浏览器里跑的 JavaScript，rpcd 里的
+系统其它 busybox 进程共享的代码页，独占部分约 60 KB），每 60 秒执行一次
+同步，单次约 0.3–0.5 秒 CPU 时间（不到单核的 1%）；页面是浏览器里跑的 JavaScript，rpcd 里的
 ucode 状态模块只在打开页面时加载。想让路由器完全不为轮询付出内存，把
 **检查间隔** 设为 `0`（1.0.0-r6 起支持）：后台进程同步一次后即退出，
 网口事件和 **立即同步** 按钮仍照常工作。

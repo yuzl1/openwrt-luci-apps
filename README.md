@@ -103,7 +103,7 @@ apk add luci-app-tailscale-magicdns
 ```
 
 The app appears under *LuCI -> Services -> Tailscale MagicDNS*. It checks the
-suffix every 300 seconds by default, and also when the Tailscale interface
+suffix every 60 seconds by default, and also when the Tailscale interface
 comes back up; **Sync now** triggers it from the page. The post-install script
 runs one sync and reloads dnsmasq. Only `*.ts.net` `server`, `rebind_domain`
 and DHCP option 119 entries in `/etc/config/dhcp` are managed; everything else
@@ -152,7 +152,8 @@ directly from dnsmasq.
 
 Resource use: the only resident process is a busybox `sh` loop (about 1 MB RSS,
 of which ~0.9 MB is code shared with every other busybox process — roughly
-60 KB private), running one sync every 300 s at ~0.1–0.2 s of CPU time. The page
+60 KB private), running one sync every 60 s at about 0.3–0.5 s of CPU time
+(well under 1% of one core). The page
 is browser-side JavaScript, and the ucode status module inside rpcd is only
 loaded while the page is open. To give up polling entirely, set **Check
 interval** to `0` (1.0.0-r6 and later): the background process syncs once and

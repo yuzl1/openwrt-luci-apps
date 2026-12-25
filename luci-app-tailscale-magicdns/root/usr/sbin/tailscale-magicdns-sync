@@ -29,7 +29,7 @@ CFG=tailscale-magicdns
 SECTION=settings
 DNS_IP=100.100.100.100
 DNSMASQ_INIT=${DNSMASQ_INIT:-/etc/init.d/dnsmasq}
-DEFAULT_INTERVAL=300
+DEFAULT_INTERVAL=60
 # dnsmasq reads every file in its addn-hosts directory on SIGHUP, which is how
 # static leases become resolvable without a restart. Alias records use the same
 # mechanism so no uci configuration is needed for them.

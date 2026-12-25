@@ -60,9 +60,9 @@ function read_settings() {
 	const enabled = uci.get(CFG, 'settings', 'enabled');
 	const search = uci.get(CFG, 'settings', 'add_search_domain');
 	const accept = uci.get(CFG, 'settings', 'accept_tailnet_queries');
-	let interval = int(uci.get(CFG, 'settings', 'interval') || 300);
+	let interval = int(uci.get(CFG, 'settings', 'interval') || 60);
 	if (interval != 0 && (interval < 30 || interval > 86400))
-		interval = 300;
+		interval = 60;
 	const alias = uci.get(CFG, 'settings', 'alias_domain');
 	return {
 		enabled: (enabled == null) ? '1' : ('' + enabled),

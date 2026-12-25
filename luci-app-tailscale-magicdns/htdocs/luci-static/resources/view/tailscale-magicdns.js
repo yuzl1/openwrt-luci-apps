@@ -163,7 +163,7 @@ return view.extend({
 
 		o = s.option(form.Value, 'interval', _('Check interval (seconds)'),
 			_('How often the background service checks the MagicDNS suffix (30 - 86400 seconds). Enter 0 to stop the background process: interface events and the "Sync now" button keep working, and the router then uses no memory for polling.'));
-		o.default = '300';
+		o.default = '60';
 		o.datatype = 'uinteger';
 		o.rmempty = false;
 		o.validate = function(section_id, value) {
