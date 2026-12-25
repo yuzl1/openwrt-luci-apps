@@ -81,6 +81,8 @@ mkpkg() {
 
 	[ -f "$scripts/post-install" ] \
 		&& set -- "$@" --script "post-install:$scripts/post-install"
+	[ -f "$scripts/post-upgrade" ] \
+		&& set -- "$@" --script "post-upgrade:$scripts/post-upgrade"
 	[ -f "$scripts/pre-deinstall" ] \
 		&& set -- "$@" --script "pre-deinstall:$scripts/pre-deinstall"
 
@@ -192,6 +194,9 @@ fi
 rm -f /tmp/luci-indexcache*
 exit 0
 EOF
+# apk runs post-upgrade (not post-install) when replacing an existing package,
+# so the same restart/reload must be registered under both script types.
+cp "$stage/scripts/post-install" "$stage/scripts/post-upgrade"
 
 cat > "$stage/scripts/pre-deinstall" <<'EOF'
 #!/bin/sh
@@ -205,7 +210,7 @@ EOF
 chmod 755 "$stage/scripts/"*
 
 prepare_meta "$stage/rootfs" luci-app-tailscale-magicdns /etc/config/tailscale-magicdns
-mkpkg luci-app-tailscale-magicdns 1.0.0-r3 noarch \
+mkpkg luci-app-tailscale-magicdns 1.0.0-r4 noarch \
 	"LuCI Tailscale MagicDNS" \
 	"tailscale jsonfilter luci-base rpcd-mod-ucode ucode ucode-mod-fs ucode-mod-uci ucode-mod-ubus" \
 	"$stage/rootfs" "$stage/scripts"
