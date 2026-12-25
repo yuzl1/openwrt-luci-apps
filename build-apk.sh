@@ -188,6 +188,7 @@ if [ -x /etc/init.d/tailscale-magicdns ]; then
 	/etc/init.d/tailscale-magicdns enable 2>/dev/null
 	/etc/init.d/tailscale-magicdns restart 2>/dev/null || /etc/init.d/tailscale-magicdns start 2>/dev/null
 fi
+/etc/init.d/rpcd reload 2>/dev/null || true
 rm -f /tmp/luci-indexcache*
 exit 0
 EOF
@@ -204,7 +205,7 @@ EOF
 chmod 755 "$stage/scripts/"*
 
 prepare_meta "$stage/rootfs" luci-app-tailscale-magicdns /etc/config/tailscale-magicdns
-mkpkg luci-app-tailscale-magicdns 1.0.0-r2 noarch \
+mkpkg luci-app-tailscale-magicdns 1.0.0-r3 noarch \
 	"LuCI Tailscale MagicDNS" \
 	"tailscale jsonfilter luci-base rpcd-mod-ucode ucode ucode-mod-fs ucode-mod-uci ucode-mod-ubus" \
 	"$stage/rootfs" "$stage/scripts"

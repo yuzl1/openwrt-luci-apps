@@ -93,7 +93,7 @@ The `openwrt-25.12` branch publishes a signed apk v3 index at
 directory:
 
 ```sh
-arch=$(apk --print-arch)
+arch=$(. /etc/openwrt_release; echo "$DISTRIB_ARCH")
 wget -O /etc/apk/keys/yuzl1-apk-25.12.pem \
 	https://yuzl1.github.io/openwrt-luci-apps/25.12/yuzl1-apk-25.12.pem
 echo "https://yuzl1.github.io/openwrt-luci-apps/25.12/$arch/APKINDEX.tar.gz" \
