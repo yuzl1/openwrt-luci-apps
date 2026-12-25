@@ -36,11 +36,11 @@ msgstr "通过 DHCP 选项 119 下发该后缀，局域网客户端就能直接�
 msgid "Check interval (seconds)"
 msgstr "检查间隔（秒）"
 
-msgid "How often the background service checks the MagicDNS suffix (30 - 86400 seconds)."
-msgstr "后台服务检查 MagicDNS 后缀的频率（30 - 86400 秒）。"
+msgid "How often the background service checks the MagicDNS suffix (30 - 86400 seconds). Enter 0 to stop the background process: interface events and the \"Sync now\" button keep working, and the router then uses no memory for polling."
+msgstr "后台服务检查 MagicDNS 后缀的频率（30 - 86400 秒）。填 0 可停掉后台进程：网口事件和「立即同步」按钮仍然有效，路由器不再为轮询占用内存。"
 
-msgid "Enter a value between 30 and 86400 seconds."
-msgstr "请输入 30 到 86400 秒之间的数值。"
+msgid "Enter 0 to disable polling, or a value between 30 and 86400 seconds."
+msgstr "填 0 表示关闭后台轮询，或输入 30 到 86400 秒之间的数值。"
 
 msgid "Status"
 msgstr "状态"

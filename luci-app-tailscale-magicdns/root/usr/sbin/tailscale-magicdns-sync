@@ -186,11 +186,16 @@ sync_once() {
 	return 0
 }
 
+# 0 means "do not poll": sync happens on interface events and on demand only.
 interval_seconds() {
 	value=$(uci_get "$CFG.$SECTION.interval")
 	case "$value" in
 	''|*[!0-9]*) value=$DEFAULT_INTERVAL ;;
 	esac
+	if [ "$value" -eq 0 ] 2>/dev/null; then
+		printf '0\n'
+		return 0
+	fi
 	[ "$value" -ge 30 ] 2>/dev/null || value=30
 	[ "$value" -le 86400 ] 2>/dev/null || value=86400
 	printf '%s\n' "$value"
@@ -201,11 +206,20 @@ daemon_mode() {
 	sleep_pid=
 	trap 'stop=1; [ -n "$sleep_pid" ] && kill "$sleep_pid" 2>/dev/null' TERM INT
 
+	if [ "$(interval_seconds)" -eq 0 ]; then
+		sync_once 0 || true
+		log "polling disabled (interval 0); exiting, interface events and manual sync still apply"
+		exit 0
+	fi
+
 	while [ "$stop" -eq 0 ]; do
 		sync_once 0 || true
 		[ "$stop" -eq 0 ] || break
 
-		sleep "$(interval_seconds)" &
+		iv=$(interval_seconds)
+		[ "$iv" -eq 0 ] && break
+
+		sleep "$iv" &
 		sleep_pid=$!
 		wait "$sleep_pid" 2>/dev/null
 		sleep_pid=

@@ -126,14 +126,14 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'interval', _('Check interval (seconds)'),
-			_('How often the background service checks the MagicDNS suffix (30 - 86400 seconds).'));
+			_('How often the background service checks the MagicDNS suffix (30 - 86400 seconds). Enter 0 to stop the background process: interface events and the "Sync now" button keep working, and the router then uses no memory for polling.'));
 		o.default = '300';
 		o.datatype = 'uinteger';
 		o.rmempty = false;
 		o.validate = function(section_id, value) {
 			const n = +value;
-			if (!isFinite(n) || n < 30 || n > 86400)
-				return _('Enter a value between 30 and 86400 seconds.');
+			if (!isFinite(n) || (n !== 0 && (n < 30 || n > 86400)))
+				return _('Enter 0 to disable polling, or a value between 30 and 86400 seconds.');
 			return true;
 		};
 

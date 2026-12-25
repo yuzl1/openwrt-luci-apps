@@ -114,6 +114,14 @@ Since 1.0.0-r5 the package ships a Simplified Chinese catalog
 (`tailscale-magicdns.zh-cn.lmo`) in `/usr/lib/lua/luci/i18n`; the page follows
 the LuCI language and falls back to English.
 
+Resource use: the only resident process is a busybox `sh` loop (about 1 MB RSS,
+of which ~0.9 MB is code shared with every other busybox process — roughly
+60 KB private), running one sync every 300 s at ~0.1–0.2 s of CPU time. The page
+is browser-side JavaScript, and the ucode status module inside rpcd is only
+loaded while the page is open. To give up polling entirely, set **Check
+interval** to `0` (1.0.0-r6 and later): the background process syncs once and
+exits, while interface events and the **Sync now** button keep working.
+
 ## Changing the Tailscale listen port
 
 The *General Settings* tab has a **Listen Port** field (UDP, default
