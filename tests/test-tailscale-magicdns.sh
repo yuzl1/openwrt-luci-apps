@@ -222,8 +222,7 @@ grep -qx '100.110.134.68 iphone-14-pro.home' "$ALIAS_FILE" || fail "hyphenated r
 grep -qx '100.123.105.63 wrt.home' "$ALIAS_FILE" || fail "router self record missing"
 grep -q 'bad_name' "$ALIAS_FILE" && fail "invalid host name was written"
 grep -q '192.168.1.9' "$ALIAS_FILE" && fail "non-tailscale address was written"
-assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/home/')" 1 "alias domain marked local"
-assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/lan/')" 1 "unrelated local domain kept"
+assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].local')" '/lan/home/' "alias domain appended as one local= value"
 assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].localservice')" 0 "local-service disabled for tailnet queries"
 assert_eq "$(uci_get_key 'tailscale-magicdns.state.localservice_prev')" 1 "previous localservice remembered"
 assert_eq "$(uci_get_key 'tailscale-magicdns.state.managed_local')" '/home/' "managed local entry remembered"
@@ -233,7 +232,7 @@ assert_eq "$(grep -c '^tailscale-magicdns$' "$TEST_COMMITS" || true)" 1 "state c
 
 run_sync
 assert_eq "$(line_count "$TEST_RELOAD_LOG")" 1 "no reload while alias state is stable"
-assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/home/')" 1 "local entry not duplicated"
+assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].local')" '/lan/home/' "local entry not duplicated"
 assert_eq "$(grep -c '^dhcp$' "$TEST_COMMITS" || true)" 2 "no extra dhcp commit when stable"
 
 export TEST_TAILSCALE_JSON='{"BackendState":"Running","MagicDNSSuffix":"tail5abfcb.ts.net","Self":{"DNSName":"wrt.tail5abfcb.ts.net.","TailscaleIPs":["100.123.105.63"]},"Peer":[{"DNSName":"oracle.tail5abfcb.ts.net.","TailscaleIPs":["100.99.9.9"]}]}'
@@ -246,14 +245,13 @@ assert_eq "$(line_count "$TEST_RELOAD_LOG")" 2 "reload after alias change"
 uci_replace tailscale-magicdns.settings.alias_domain lan
 run_sync
 grep -qx '100.99.9.9 oracle.lan' "$ALIAS_FILE" || fail "renamed alias domain not applied"
-assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/home/')" 0 "old local domain removed"
-assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/lan/')" 1 "existing local domain reused, not duplicated"
+assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].local')" '/lan/' "old local domain removed, existing one reused"
 assert_eq "$(line_count "$TEST_RELOAD_LOG")" 3 "reload after alias domain change"
 
 uci_replace tailscale-magicdns.settings.alias_domain ''
 run_sync
 [ -e "$ALIAS_FILE" ] && fail "alias file not removed when the domain is cleared"
-assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/lan/')" 1 "hand-written local domain kept"
+assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].local')" '/lan/' "hand-written local domain kept"
 assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].localservice')" 1 "localservice restored"
 assert_eq "$(uci_get_key 'tailscale-magicdns.state.localservice_managed')" '' "localservice ownership cleared"
 assert_eq "$(line_count "$TEST_RELOAD_LOG")" 4 "reload after clearing the alias domain"
@@ -269,7 +267,7 @@ uci_replace tailscale-magicdns.settings.alias_domain home
 uci_replace tailscale-magicdns.settings.accept_tailnet_queries 0
 run_sync
 grep -qx '100.99.9.9 oracle.home' "$ALIAS_FILE" || fail "alias records missing with tailnet queries off"
-assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/home/')" 1 "local domain still declared"
+assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].local')" '/lan/home/' "local domain still declared"
 assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].localservice')" 1 "localservice untouched when option is off"
 assert_eq "$(line_count "$TEST_RELOAD_LOG")" 5 "reload after enabling the alias domain"
 
@@ -282,7 +280,7 @@ assert_eq "$(line_count "$TEST_RELOAD_LOG")" 6 "reload after turning tailnet que
 # --- cleanup on uninstall ------------------------------------------------
 run_sync --cleanup
 [ -e "$ALIAS_FILE" ] && fail "cleanup left the alias file behind"
-assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/home/')" 0 "cleanup removed the local domain"
+assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].local')" '/lan/' "cleanup removed the local domain"
 assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].localservice')" 1 "cleanup restored localservice"
 assert_eq "$(line_count "$TEST_RELOAD_LOG")" 7 "cleanup reloads dnsmasq once"
 
