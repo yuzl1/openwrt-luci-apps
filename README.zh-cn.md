@@ -20,8 +20,8 @@ tailnet 域名转发给 Tailscale DNS（`100.100.100.100`），并在 tailnet �
 和 DHCP option 都不会改动。
 
 LuCI 插件是 `Architecture: all`；`tailscale` 核心包为红米 AX3000 ARMv7
-单独构建。所有包连同签名索引一起发布到 `gh-pages` 分支，可以直接作为
-opkg 源使用。
+单独构建。所有包连同签名索引一起发布到 `gh-pages` 分支，可以分别作为
+23.05 的 opkg 源和 25.12 的 apk 源使用。
 
 ARMv7 的 `tailscale` 包依赖 `iptables-nft`、`ip6tables-nft` 以及
 conntrack/NAT 内核模块：上游 Tailscale 在 32 位 ARM 上没有编译原生
@@ -96,6 +96,31 @@ opkg install luci-app-tailscale-community
 ```
 
 装好后在 **服务 → Tailscale** 就能看到页面。
+
+### 25.12（apk）安装 MagicDNS 同步插件
+
+`openwrt-25.12` 分支的包发布在 `gh-pages` 的
+`25.12/<架构>/APKINDEX.tar.gz`。索引是 apk v3 格式并已签名，公钥也在同一
+目录。先按路由器架构设置源：
+
+```sh
+arch=$(apk --print-arch)
+wget -O /etc/apk/keys/yuzl1-apk-25.12.pem \
+	https://yuzl1.github.io/openwrt-luci-apps/25.12/yuzl1-apk-25.12.pem
+echo "https://yuzl1.github.io/openwrt-luci-apps/25.12/$arch/APKINDEX.tar.gz" \
+	>> /etc/apk/repositories.d/yuzl1.list
+apk update
+apk add luci-app-tailscale-magicdns
+```
+
+装好后在 **服务 → Tailscale MagicDNS** 打开页面，点 **立即同步** 可以手动
+刷新；默认每 300 秒检查一次，tailnet 改名或 Tailscale 接口重新上线时也会
+自动同步。安装脚本会立即执行一次同步，并重载 dnsmasq；它只增删
+`/etc/config/dhcp` 里 `*.ts.net` 相关的 `server`、`rebind_domain` 和 DHCP
+option 119，其他 dnsmasq 配置保持不变。
+
+如果路由器上还没有 `tailscale`，`apk add` 会从已启用的官方源自动补装。
+卸载用 `apk del luci-app-tailscale-magicdns`。
 
 ## 修改 Tailscale 监听端口
 

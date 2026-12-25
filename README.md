@@ -22,8 +22,8 @@ all other dnsmasq servers, rebind domains and DHCP options are left untouched.
 
 The LuCI packages are architecture independent (`Architecture: all`); the
 `tailscale` core is built for the Redmi AX3000 ARMv7 target. All packages are
-published to the `gh-pages` branch as a normal opkg feed, together with a
-signed `Packages` index.
+published to the `gh-pages` branch, with a signed opkg feed for 23.05 and a
+signed apk feed for 25.12.
 
 The ARMv7 `tailscale` package depends on `iptables-nft`, `ip6tables-nft`, and
 the conntrack/NAT kernel modules: upstream Tailscale does not build its native
@@ -85,6 +85,30 @@ opkg install luci-app-tailscale-community
 The package depends on `tailscale`, `ip-full`, `luci-base`, `rpcd-mod-ucode`
 and the ucode modules, so opkg pulls those in automatically. Afterwards the
 app shows up in *LuCI -> Services -> Tailscale*.
+
+### 25.12 (apk): MagicDNS sync app
+
+The `openwrt-25.12` branch publishes a signed apk v3 index at
+`25.12/<arch>/APKINDEX.tar.gz` on `gh-pages`, with the public key in the same
+directory:
+
+```sh
+arch=$(apk --print-arch)
+wget -O /etc/apk/keys/yuzl1-apk-25.12.pem \
+	https://yuzl1.github.io/openwrt-luci-apps/25.12/yuzl1-apk-25.12.pem
+echo "https://yuzl1.github.io/openwrt-luci-apps/25.12/$arch/APKINDEX.tar.gz" \
+	>> /etc/apk/repositories.d/yuzl1.list
+apk update
+apk add luci-app-tailscale-magicdns
+```
+
+The app appears under *LuCI -> Services -> Tailscale MagicDNS*. It checks the
+suffix every 300 seconds by default, and also when the Tailscale interface
+comes back up; **Sync now** triggers it from the page. The post-install script
+runs one sync and reloads dnsmasq. Only `*.ts.net` `server`, `rebind_domain`
+and DHCP option 119 entries in `/etc/config/dhcp` are managed; everything else
+is left as it is. If `tailscale` is not installed yet, `apk add` pulls it from
+the enabled official feeds.
 
 ## Changing the Tailscale listen port
 
