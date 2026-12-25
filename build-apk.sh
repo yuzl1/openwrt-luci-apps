@@ -84,7 +84,24 @@ mkpkg() {
 	[ -f "$scripts/pre-deinstall" ] \
 		&& set -- "$@" --script "pre-deinstall:$scripts/pre-deinstall"
 
-	"$@"
+	# apk records the owner/group names of every file. When this script runs
+	# unprivileged (as it does in CI), mkpkg would package everything as that
+	# build user; apk on the router cannot resolve it and installs the files as
+	# nobody (65534). apk.static ignores fakeroot, so use passwordless sudo to
+	# stage and package as real root, then hand the build tree back.
+	uid=$(id -u)
+	gid=$(id -g)
+	if [ "$uid" -ne 0 ] && command -v sudo >/dev/null 2>&1 \
+		&& sudo -n true 2>/dev/null; then
+		sudo chown -R 0:0 "$rootfs" "$scripts"
+		sudo -- "$@"
+		sudo chown -R "$uid:$gid" "$rootfs" "$scripts" 2>/dev/null || true
+		sudo chown "$uid:$gid" "$out" 2>/dev/null || true
+	else
+		[ "$uid" -eq 0 ] || echo "warning: packaging as $(id -un);" \
+			"file ownership in $pkg will not be root" >&2
+		"$@"
+	fi
 }
 
 #
@@ -187,7 +204,7 @@ EOF
 chmod 755 "$stage/scripts/"*
 
 prepare_meta "$stage/rootfs" luci-app-tailscale-magicdns /etc/config/tailscale-magicdns
-mkpkg luci-app-tailscale-magicdns 1.0.0-r1 noarch \
+mkpkg luci-app-tailscale-magicdns 1.0.0-r2 noarch \
 	"LuCI Tailscale MagicDNS" \
 	"tailscale jsonfilter luci-base rpcd-mod-ucode ucode ucode-mod-fs ucode-mod-uci ucode-mod-ubus" \
 	"$stage/rootfs" "$stage/scripts"
