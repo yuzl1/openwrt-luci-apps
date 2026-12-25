@@ -1,0 +1,209 @@
+#!/bin/sh
+
+set -eu
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+APP="$ROOT/luci-app-tailscale-magicdns"
+SYNC="$APP/root/usr/sbin/tailscale-magicdns-sync"
+BIN="$ROOT/tests/mock-tailscale-magicdns/bin"
+MOCK="$ROOT/tests/mock/bin"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+TAB=$(printf '\t')
+
+export TEST_LOG="$TMP/syslog"
+export TEST_UCI_STATE="$TMP/uci.state"
+export TEST_COMMITS="$TMP/commits"
+export TEST_RELOAD_LOG="$TMP/reloads"
+export DNSMASQ_INIT="$BIN/fake-dnsmasq"
+export PATH="$BIN:$MOCK:$PATH"
+
+fail() {
+	echo "FAIL: $*" >&2
+	exit 1
+}
+
+assert_eq() {
+	[ "$1" = "$2" ] || fail "$3: expected '$2', got '$1'"
+}
+
+reset_state() {
+	: > "$TEST_UCI_STATE"
+	: > "$TEST_COMMITS"
+	: > "$TEST_RELOAD_LOG"
+	: > "$TEST_LOG"
+	uci_line tailscale-magicdns.settings.enabled 1
+	uci_line tailscale-magicdns.settings.add_search_domain 1
+	uci_line tailscale-magicdns.settings.interval 300
+	uci_line 'dhcp.@dnsmasq[0].server' '/corp.example/192.168.1.2'
+	uci_line 'dhcp.@dnsmasq[0].rebind_domain' 'yu1998.online'
+	uci_line dhcp.lan.dhcp_option '6,192.168.1.1'
+	uci_line dhcp.lan.dhcp_option '3,192.168.1.1'
+}
+
+uci_line() {
+	printf '%s%s%s\n' "$1" "$TAB" "$2" >> "$TEST_UCI_STATE"
+}
+
+uci_replace() {
+	awk -F "$TAB" -v k="$1" '$1 != k' "$TEST_UCI_STATE" > "$TEST_UCI_STATE.tmp"
+	printf '%s%s%s\n' "$1" "$TAB" "$2" >> "$TEST_UCI_STATE.tmp"
+	mv "$TEST_UCI_STATE.tmp" "$TEST_UCI_STATE"
+}
+
+uci_count() {
+	awk -F "$TAB" -v k="$1" -v v="$2" '
+		$1 == k && $2 == v { n++ }
+		END { print n + 0 }
+	' "$TEST_UCI_STATE"
+}
+
+uci_ts_count() {
+	awk -F "$TAB" -v k="$1" -v p="$2" '
+		$1 == k && $2 ~ p { n++ }
+		END { print n + 0 }
+	' "$TEST_UCI_STATE"
+}
+
+line_count() {
+	awk 'END { print NR + 0 }' "$1"
+}
+
+set_suffix() {
+	export TEST_TAILSCALE_JSON='{"BackendState":"Running","MagicDNSSuffix":"'"$1"'","Self":{"DNSName":"wrt.'"$1"'."}}'
+}
+
+run_sync() {
+	rc=0
+	sh "$SYNC" "$@" || rc=$?
+	return "$rc"
+}
+
+last_log() {
+	tail -n 1 "$TEST_LOG"
+}
+
+assert_log() {
+	last_log | grep -q "$1" || fail "log does not contain '$1': $(last_log)"
+}
+
+# --- fresh sync -----------------------------------------------------------
+reset_state
+set_suffix tail5abfcb.ts.net
+run_sync
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/tail5abfcb.ts.net/100.100.100.100')" 1 "server rule"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/corp.example/192.168.1.2')" 1 "unrelated server kept"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].rebind_domain' 'tail5abfcb.ts.net')" 1 "rebind domain"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].rebind_domain' 'yu1998.online')" 1 "unrelated rebind kept"
+assert_eq "$(uci_count dhcp.lan.dhcp_option '119,tail5abfcb.ts.net')" 1 "search domain"
+assert_eq "$(uci_count dhcp.lan.dhcp_option '6,192.168.1.1')" 1 "unrelated dhcp option kept"
+assert_eq "$(uci_count dhcp.lan.dhcp_option '3,192.168.1.1')" 1 "unrelated dhcp option kept"
+assert_eq "$(line_count "$TEST_COMMITS")" 1 "commit count after fresh sync"
+assert_eq "$(grep -c '^dhcp$' "$TEST_COMMITS" || true)" 1 "committed dhcp"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 1 "dnsmasq reload count"
+grep -q '^reload$' "$TEST_RELOAD_LOG" || fail "dnsmasq was not reloaded"
+assert_log 'synced to dnsmasq'
+
+# --- idempotent ----------------------------------------------------------
+run_sync
+assert_eq "$(line_count "$TEST_COMMITS")" 1 "no extra commit when in sync"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 1 "no extra reload when in sync"
+assert_eq "$(uci_ts_count 'dhcp.@dnsmasq[0].server' '[.]ts[.]net')" 1 "single server rule"
+assert_eq "$(uci_ts_count 'dhcp.@dnsmasq[0].rebind_domain' '[.]ts[.]net')" 1 "single rebind entry"
+assert_eq "$(uci_ts_count dhcp.lan.dhcp_option '119,.*[.]ts[.]net')" 1 "single search domain"
+assert_log 'already in sync'
+
+# --- tailnet rename ------------------------------------------------------
+set_suffix other-net.ts.net
+run_sync
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/tail5abfcb.ts.net/100.100.100.100')" 0 "old server removed"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/other-net.ts.net/100.100.100.100')" 1 "new server added"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].rebind_domain' 'tail5abfcb.ts.net')" 0 "old rebind removed"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].rebind_domain' 'other-net.ts.net')" 1 "new rebind added"
+assert_eq "$(uci_count dhcp.lan.dhcp_option '119,tail5abfcb.ts.net')" 0 "old search domain removed"
+assert_eq "$(uci_count dhcp.lan.dhcp_option '119,other-net.ts.net')" 1 "new search domain added"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/corp.example/192.168.1.2')" 1 "unrelated server survives rename"
+assert_eq "$(line_count "$TEST_COMMITS")" 2 "commit count after rename"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 2 "reload count after rename"
+assert_log 'synced to dnsmasq'
+
+# --- search domain disabled ---------------------------------------------
+uci_replace tailscale-magicdns.settings.add_search_domain 0
+set_suffix third-net.ts.net
+run_sync
+assert_eq "$(uci_ts_count dhcp.lan.dhcp_option '119,.*[.]ts[.]net')" 0 "all ts.net search domains removed"
+assert_eq "$(uci_count dhcp.lan.dhcp_option '6,192.168.1.1')" 1 "other dhcp options kept"
+assert_eq "$(uci_count dhcp.lan.dhcp_option '3,192.168.1.1')" 1 "other dhcp options kept"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/third-net.ts.net/100.100.100.100')" 1 "server still synced"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].rebind_domain' 'third-net.ts.net')" 1 "rebind still synced"
+assert_eq "$(line_count "$TEST_COMMITS")" 3 "commit count with search disabled"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 3 "reload count with search disabled"
+
+uci_replace tailscale-magicdns.settings.add_search_domain 1
+run_sync
+assert_eq "$(uci_count dhcp.lan.dhcp_option '119,third-net.ts.net')" 1 "search domain re-enabled"
+assert_eq "$(line_count "$TEST_COMMITS")" 4 "commit count after re-enable"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 4 "reload count after re-enable"
+
+# --- disabled: plain run leaves dnsmasq alone, --force still syncs -------
+uci_replace tailscale-magicdns.settings.enabled 0
+set_suffix fourth-net.ts.net
+run_sync
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/third-net.ts.net/100.100.100.100')" 1 "disabled run keeps state"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/fourth-net.ts.net/100.100.100.100')" 0 "disabled run skips sync"
+assert_eq "$(line_count "$TEST_COMMITS")" 4 "disabled run does not commit"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 4 "disabled run does not reload"
+assert_log 'disabled'
+
+run_sync --force
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/fourth-net.ts.net/100.100.100.100')" 1 "--force syncs while disabled"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/third-net.ts.net/100.100.100.100')" 0 "--force removes stale entry"
+assert_eq "$(line_count "$TEST_COMMITS")" 5 "--force commits"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 5 "--force reloads"
+
+# --- tailscale unavailable ----------------------------------------------
+reset_state
+unset TEST_TAILSCALE_JSON || true
+rc=0
+run_sync || rc=$?
+assert_eq "$rc" 1 "missing tailscale must fail"
+assert_eq "$(uci_ts_count 'dhcp.@dnsmasq[0].server' '[.]ts[.]net')" 0 "no changes when tailscale is down"
+assert_eq "$(line_count "$TEST_COMMITS")" 0 "no commit when tailscale is down"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 0 "no reload when tailscale is down"
+assert_log 'unavailable'
+
+# --- invalid suffix ------------------------------------------------------
+reset_state
+set_suffix evil.example.com
+rc=0
+run_sync || rc=$?
+assert_eq "$rc" 1 "non ts.net suffix must fail"
+assert_eq "$(uci_ts_count 'dhcp.@dnsmasq[0].server' '[.]ts[.]net')" 0 "invalid suffix is not applied"
+assert_eq "$(uci_ts_count 'dhcp.@dnsmasq[0].rebind_domain' 'evil')" 0 "invalid rebind is not applied"
+assert_eq "$(line_count "$TEST_COMMITS")" 0 "no commit for invalid suffix"
+grep -q 'ignoring invalid MagicDNS suffix' "$TEST_LOG" || fail "invalid suffix was not logged"
+
+# --- empty suffix --------------------------------------------------------
+reset_state
+export TEST_TAILSCALE_JSON='{"BackendState":"Running","MagicDNSSuffix":""}'
+rc=0
+run_sync || rc=$?
+assert_eq "$rc" 1 "empty suffix must fail"
+assert_eq "$(line_count "$TEST_COMMITS")" 0 "no commit for empty suffix"
+
+# --- trailing dot is normalised -----------------------------------------
+reset_state
+set_suffix tail5abfcb.ts.net.
+run_sync
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/tail5abfcb.ts.net/100.100.100.100')" 1 "trailing dot normalised"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].rebind_domain' 'tail5abfcb.ts.net.')" 0 "no trailing dot in rebind"
+
+# --- syntax / JSON validation -------------------------------------------
+sh -n "$SYNC"
+sh -n "$APP/root/etc/init.d/tailscale-magicdns"
+sh -n "$APP/root/etc/hotplug.d/iface/95-tailscale-magicdns"
+python3 -m json.tool "$APP/root/usr/share/luci/menu.d/luci-app-tailscale-magicdns.json" >/dev/null
+python3 -m json.tool "$APP/root/usr/share/rpcd/acl.d/luci-app-tailscale-magicdns.json" >/dev/null
+
+echo "tailscale-magicdns tests passed"

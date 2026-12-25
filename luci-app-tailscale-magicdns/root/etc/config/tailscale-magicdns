@@ -1,0 +1,5 @@
+
+config settings 'settings'
+	option enabled '1'
+	option add_search_domain '1'
+	option interval '300'

@@ -1,0 +1,16 @@
+#!/bin/sh
+#
+# Resync dnsmasq as soon as the Tailscale interface comes up or changes.
+# Only acts on the Tailscale interface and honours the enabled setting.
+#
+[ "$ACTION" = "ifup" ] || [ "$ACTION" = "ifupdate" ] || exit 0
+
+case "$INTERFACE" in
+tailscale|tailscale0) ;;
+*) exit 0 ;;
+esac
+
+[ -x /usr/sbin/tailscale-magicdns-sync ] &&
+	/usr/sbin/tailscale-magicdns-sync >/dev/null 2>&1
+
+exit 0

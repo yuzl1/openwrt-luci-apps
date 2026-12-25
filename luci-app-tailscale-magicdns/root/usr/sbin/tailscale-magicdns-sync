@@ -1,0 +1,230 @@
+#!/bin/sh
+#
+# Keep dnsmasq in sync with the current Tailscale MagicDNS tailnet suffix.
+#
+# The suffix comes from `tailscale status --json` (MagicDNSSuffix), so renaming
+# the tailnet no longer requires editing /etc/config/dhcp by hand.
+#
+# Applied to dnsmasq (uci config "dhcp"):
+#   server=/<suffix>/100.100.100.100      forward MagicDNS queries to Tailscale
+#   rebind_domain=<suffix>                allow 100.64.0.0/10 answers
+#   dhcp_option=119,<suffix> on lan       short-name search domain (optional)
+#
+# Only entries owned by this script (*.ts.net / 119,*.ts.net) are replaced;
+# everything else in the dnsmasq configuration is left untouched.
+#
+# Usage:
+#   tailscale-magicdns-sync            sync once (honours enabled setting)
+#   tailscale-magicdns-sync --force    sync once even if disabled
+#   tailscale-magicdns-sync --daemon   keep syncing in the background
+#
+
+PROG=tailscale-magicdns-sync
+CFG=tailscale-magicdns
+SECTION=settings
+DNS_IP=100.100.100.100
+DNSMASQ_INIT=${DNSMASQ_INIT:-/etc/init.d/dnsmasq}
+DEFAULT_INTERVAL=300
+
+log() {
+	logger -t "$PROG" "$*" 2>/dev/null || true
+}
+
+uci_get() {
+	uci -q get "$1" 2>/dev/null
+}
+
+config_enabled() {
+	[ "$(uci_get "$CFG.$SECTION.enabled")" != "0" ]
+}
+
+search_enabled() {
+	[ "$(uci_get "$CFG.$SECTION.add_search_domain")" != "0" ]
+}
+
+valid_suffix() {
+	case "$1" in
+		*.ts.net) ;;
+		*) return 1 ;;
+	esac
+	printf '%s\n' "$1" | grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ts\.net$'
+}
+
+#
+# Read the current MagicDNS suffix from tailscale into the global $suffix.
+#
+read_suffix() {
+	suffix=$(tailscale status --json 2>/dev/null |
+		jsonfilter -e '@.MagicDNSSuffix' 2>/dev/null | head -n 1)
+	[ -n "$suffix" ] || return 1
+	suffix=${suffix%.}
+	[ -n "$suffix" ] || return 1
+	if ! valid_suffix "$suffix"; then
+		log "ignoring invalid MagicDNS suffix: $suffix"
+		suffix=
+		return 1
+	fi
+	return 0
+}
+
+sync_dnsmasq() {
+	suffix=$1
+	changed=0
+
+	# Forward the tailnet zone to Tailscale's DNS proxy.
+	has=0
+	for item in $(uci_get 'dhcp.@dnsmasq[0].server'); do
+		case "$item" in
+		/*.ts.net/*)
+			if [ "$item" = "/$suffix/$DNS_IP" ] && [ "$has" -eq 0 ]; then
+				has=1
+			else
+				uci -q del_list "dhcp.@dnsmasq[0].server=$item" 2>/dev/null
+				changed=1
+			fi
+			;;
+		esac
+	done
+	if [ "$has" -eq 0 ]; then
+		uci -q add_list "dhcp.@dnsmasq[0].server=/$suffix/$DNS_IP" 2>/dev/null
+		changed=1
+	fi
+
+	# MagicDNS answers live in 100.64.0.0/10, which dnsmasq rejects as rebind
+	# unless the zone is explicitly allowed.
+	has=0
+	for item in $(uci_get 'dhcp.@dnsmasq[0].rebind_domain'); do
+		case "$item" in
+		*.ts.net)
+			if [ "$item" = "$suffix" ] && [ "$has" -eq 0 ]; then
+				has=1
+			else
+				uci -q del_list "dhcp.@dnsmasq[0].rebind_domain=$item" 2>/dev/null
+				changed=1
+			fi
+			;;
+		esac
+	done
+	if [ "$has" -eq 0 ]; then
+		uci -q add_list "dhcp.@dnsmasq[0].rebind_domain=$suffix" 2>/dev/null
+		changed=1
+	fi
+
+	# Hand the suffix out as DHCP search domain so LAN clients can use short
+	# names such as "wrt" instead of "wrt.<suffix>".
+	if search_enabled; then
+		has=0
+		for item in $(uci_get 'dhcp.lan.dhcp_option'); do
+			case "$item" in
+			119,*.ts.net)
+				if [ "$item" = "119,$suffix" ] && [ "$has" -eq 0 ]; then
+					has=1
+				else
+					uci -q del_list "dhcp.lan.dhcp_option=$item" 2>/dev/null
+					changed=1
+				fi
+				;;
+			esac
+		done
+		if [ "$has" -eq 0 ]; then
+			uci -q add_list "dhcp.lan.dhcp_option=119,$suffix" 2>/dev/null
+			changed=1
+		fi
+	else
+		for item in $(uci_get 'dhcp.lan.dhcp_option'); do
+			case "$item" in
+			119,*.ts.net)
+				uci -q del_list "dhcp.lan.dhcp_option=$item" 2>/dev/null
+				changed=1
+				;;
+			esac
+		done
+	fi
+
+	if [ "$changed" -eq 0 ]; then
+		return 0
+	fi
+
+	if ! uci -q commit dhcp 2>/dev/null; then
+		log "failed to commit dhcp configuration"
+		return 1
+	fi
+
+	if [ -x "$DNSMASQ_INIT" ]; then
+		"$DNSMASQ_INIT" reload >/dev/null 2>&1 || true
+	fi
+	return 2
+}
+
+sync_once() {
+	force=$1
+
+	if [ "$force" -ne 1 ] && ! config_enabled; then
+		log "automatic sync disabled; leaving dnsmasq unchanged"
+		return 0
+	fi
+
+	if ! read_suffix; then
+		[ -n "${suffix:-}" ] ||
+			log "Tailscale MagicDNS suffix unavailable; leaving dnsmasq unchanged"
+		return 1
+	fi
+
+	rc=0
+	sync_dnsmasq "$suffix" || rc=$?
+	case "$rc" in
+	0)
+		log "MagicDNS suffix $suffix already in sync"
+		;;
+	2)
+		log "MagicDNS suffix $suffix synced to dnsmasq"
+		;;
+	*)
+		return 1
+		;;
+	esac
+	return 0
+}
+
+interval_seconds() {
+	value=$(uci_get "$CFG.$SECTION.interval")
+	case "$value" in
+	''|*[!0-9]*) value=$DEFAULT_INTERVAL ;;
+	esac
+	[ "$value" -ge 30 ] 2>/dev/null || value=30
+	[ "$value" -le 86400 ] 2>/dev/null || value=86400
+	printf '%s\n' "$value"
+}
+
+daemon_mode() {
+	stop=0
+	sleep_pid=
+	trap 'stop=1; [ -n "$sleep_pid" ] && kill "$sleep_pid" 2>/dev/null' TERM INT
+
+	while [ "$stop" -eq 0 ]; do
+		sync_once 0 || true
+		[ "$stop" -eq 0 ] || break
+
+		sleep "$(interval_seconds)" &
+		sleep_pid=$!
+		wait "$sleep_pid" 2>/dev/null
+		sleep_pid=
+	done
+	exit 0
+}
+
+case "${1:-}" in
+'')
+	sync_once 0
+	;;
+--force)
+	sync_once 1
+	;;
+--daemon)
+	daemon_mode
+	;;
+*)
+	echo "Usage: $0 [--force|--daemon]" >&2
+	exit 2
+	;;
+esac

@@ -1,0 +1,41 @@
+#!/bin/sh
+
+STATE=${TEST_UCI_STATE:?}
+TAB=$(printf '\t')
+
+[ "${1:-}" = "-q" ] && shift
+CMD=${1:-}
+[ -n "$CMD" ] || exit 1
+shift
+
+case "$CMD" in
+get)
+	key=$1
+	awk -F "$TAB" -v k="$key" '
+		$1 == k { print $2; found = 1 }
+		END { exit !found }
+	' "$STATE"
+	;;
+add_list)
+	arg=$1
+	key=${arg%%=*}
+	value=${arg#*=}
+	printf '%s%s%s\n' "$key" "$TAB" "$value" >> "$STATE"
+	;;
+del_list)
+	arg=$1
+	key=${arg%%=*}
+	value=${arg#*=}
+	awk -F "$TAB" -v k="$key" -v v="$value" '
+		$1 == k && $2 == v && !done { done = 1; next }
+		{ print }
+	' "$STATE" > "$STATE.tmp"
+	mv "$STATE.tmp" "$STATE"
+	;;
+commit)
+	printf '%s\n' "$1" >> "${TEST_COMMITS:?}"
+	;;
+*)
+	exit 1
+	;;
+esac

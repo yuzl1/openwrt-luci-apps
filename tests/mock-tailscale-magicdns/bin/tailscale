@@ -1,0 +1,4 @@
+#!/bin/sh
+
+[ -n "${TEST_TAILSCALE_JSON:-}" ] || exit 1
+printf '%s\n' "$TEST_TAILSCALE_JSON"

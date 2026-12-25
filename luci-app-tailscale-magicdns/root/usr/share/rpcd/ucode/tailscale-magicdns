@@ -1,0 +1,171 @@
+#!/usr/bin/env ucode
+'use strict';
+
+import { access, popen } from 'fs';
+import { cursor } from 'uci';
+
+const uci = cursor();
+const CFG = 'tailscale-magicdns';
+const DNS_IP = '100.100.100.100';
+
+function exec(cmd) {
+	let out = '';
+	const p = popen(cmd, 'r');
+	if (p == null)
+		return { code: -1, output: '' };
+	for (let line = p.read('line'); length(line); line = p.read('line'))
+		out += line;
+	const code = p.close();
+	return { code: code, output: rtrim(out) };
+}
+
+function list_of(value) {
+	const out = [];
+	if (value == null)
+		return out;
+	if (type(value) == 'array') {
+		for (let i = 0; i < length(value); i++) {
+			const v = '' + value[i];
+			if (length(v))
+				push(out, v);
+		}
+		return out;
+	}
+	if (type(value) == 'string') {
+		const parts = split(value, ' ');
+		for (let i = 0; i < length(parts); i++)
+			if (length(parts[i]))
+				push(out, parts[i]);
+	}
+	return out;
+}
+
+function tailscale_json() {
+	const r = exec('tailscale status --json 2>/dev/null');
+	if (r.code != 0 || !length(r.output))
+		return null;
+	try {
+		return json(r.output);
+	} catch (e) {
+		return null;
+	}
+}
+
+function strip_dot(s) {
+	return rtrim(s, '.');
+}
+
+function read_settings() {
+	uci.load(CFG);
+	const enabled = uci.get(CFG, 'settings', 'enabled');
+	const search = uci.get(CFG, 'settings', 'add_search_domain');
+	let interval = int(uci.get(CFG, 'settings', 'interval') || 300);
+	if (interval < 30 || interval > 86400)
+		interval = 300;
+	return {
+		enabled: (enabled == null) ? '1' : ('' + enabled),
+		add_search_domain: (search == null) ? '1' : ('' + search),
+		interval: interval
+	};
+}
+
+function read_dhcp() {
+	let server = [];
+	let rebind = [];
+	let dhcp_option = [];
+	let seen = false;
+
+	uci.load('dhcp');
+	uci.foreach('dhcp', 'dnsmasq', function(s) {
+		if (seen)
+			return;
+		seen = true;
+		server = list_of(s.server);
+		rebind = list_of(s.rebind_domain);
+	});
+	dhcp_option = list_of(uci.get('dhcp', 'lan', 'dhcp_option'));
+
+	return { server: server, rebind: rebind, dhcp_option: dhcp_option };
+}
+
+function collect_status() {
+	const settings = read_settings();
+	const dhcp = read_dhcp();
+	const ts = tailscale_json();
+
+	const suffix_raw = ts?.MagicDNSSuffix || '';
+	let suffix = strip_dot(suffix_raw);
+	const suffix_valid = (suffix != '' && match(suffix, /^[a-z0-9]([a-z0-9-]*[a-z0-9])?[.]ts[.]net$/) != null);
+	if (!suffix_valid)
+		suffix = '';
+
+	const fqdn = ts?.Self?.DNSName ? strip_dot(ts.Self.DNSName) : '';
+	const backend_state = ts?.BackendState || '';
+
+	const ts_server = [];
+	const ts_rebind = [];
+	const ts_search = [];
+	for (let i = 0; i < length(dhcp.server); i++)
+		if (match(dhcp.server[i], /[.]ts[.]net/))
+			push(ts_server, dhcp.server[i]);
+	for (let i = 0; i < length(dhcp.rebind); i++)
+		if (match(dhcp.rebind[i], /[.]ts[.]net$/))
+			push(ts_rebind, dhcp.rebind[i]);
+	for (let i = 0; i < length(dhcp.dhcp_option); i++)
+		if (match(dhcp.dhcp_option[i], /^119,.*[.]ts[.]net$/))
+			push(ts_search, dhcp.dhcp_option[i]);
+
+	const want_search = (settings.add_search_domain != '0');
+	let verified = false;
+	if (suffix_valid) {
+		verified = (length(ts_server) == 1 &&
+			ts_server[0] == '/' + suffix + '/' + DNS_IP &&
+			length(ts_rebind) == 1 &&
+			ts_rebind[0] == suffix);
+		if (verified) {
+			if (want_search)
+				verified = (length(ts_search) == 1 && ts_search[0] == '119,' + suffix);
+			else
+				verified = (length(ts_search) == 0);
+		}
+	}
+
+	return {
+		installed: (access('/usr/sbin/tailscale') == true || access('/usr/bin/tailscale') == true),
+		backend_state: backend_state,
+		suffix: suffix,
+		fqdn: fqdn,
+		verified: verified,
+		sync_running: (exec("pgrep -f '/usr/sbin/tailscale-magicdns-sync --daemon' 2>/dev/null").output != ''),
+		enabled: settings.enabled,
+		add_search_domain: settings.add_search_domain,
+		interval: settings.interval,
+		ts_server: ts_server,
+		ts_rebind: ts_rebind,
+		ts_search: ts_search
+	};
+}
+
+const methods = {};
+
+methods.status = {
+	call: function() {
+		return collect_status();
+	}
+};
+
+methods.sync = {
+	call: function() {
+		const r = exec('/usr/sbin/tailscale-magicdns-sync --force 2>&1');
+		if (r.code == 0)
+			return { ok: true, output: r.output };
+		return {
+			ok: false,
+			output: r.output,
+			error: (length(r.output) ? r.output :
+				'MagicDNS suffix unavailable. Make sure Tailscale is running and logged in.')
+		};
+	}
+};
+
+return { 'tailscale-magicdns': methods };

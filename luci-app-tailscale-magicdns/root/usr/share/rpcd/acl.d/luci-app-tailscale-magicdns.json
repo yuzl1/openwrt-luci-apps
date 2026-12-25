@@ -1,0 +1,17 @@
+{
+	"luci-app-tailscale-magicdns": {
+		"description": "Grant access to Tailscale MagicDNS",
+		"read": {
+			"ubus": {
+				"tailscale-magicdns": [ "status" ]
+			},
+			"uci": [ "tailscale-magicdns" ]
+		},
+		"write": {
+			"ubus": {
+				"tailscale-magicdns": [ "sync" ]
+			},
+			"uci": [ "tailscale-magicdns" ]
+		}
+	}
+}

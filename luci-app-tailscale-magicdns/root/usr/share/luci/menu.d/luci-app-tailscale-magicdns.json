@@ -1,0 +1,14 @@
+{
+	"admin/services/tailscale-magicdns": {
+		"title": "Tailscale MagicDNS",
+		"order": 91,
+		"action": {
+			"type": "view",
+			"path": "tailscale-magicdns"
+		},
+		"depends": {
+			"acl": [ "luci-app-tailscale-magicdns" ],
+			"uci": { "tailscale-magicdns": true }
+		}
+	}
+}

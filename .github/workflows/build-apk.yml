@@ -18,6 +18,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Run tests
+        run: |
+          chmod +x tests/test-*.sh tests/mock-tailscale-magicdns/bin/*
+          tests/test-tailscale-magicdns.sh
+
       - name: Download apk-tools-static
         run: |
           curl -fL -o /tmp/apk-tools-static.apk \

@@ -10,6 +10,15 @@ It publishes the following packages:
 | `luci-app-tailscale-community` | LuCI UI for the official `tailscale` package |
 | `tailscale` | current upstream Tailscale daemon cross-built for the Redmi AX3000 ARMv7 target |
 | `luci-app-ddns-lite` | standalone DNSPod DDNS updater with legacy Token and Tencent Cloud TC3 authentication |
+| `luci-app-tailscale-magicdns` | keeps dnsmasq in sync with the current Tailscale MagicDNS suffix |
+
+The `openwrt-25.12` branch additionally publishes these packages as an apk
+feed for OpenWrt / ImmortalWrt 25.12 (`apk-tools` 3). `luci-app-tailscale-magicdns`
+forwards the tailnet domain to Tailscale DNS (`100.100.100.100`) through
+dnsmasq and follows the suffix automatically when the tailnet is renamed, so
+LAN clients can resolve `wrt.<tailnet>.ts.net` and, after a DHCP lease renewal,
+the short name `wrt`. It only manages `*.ts.net` entries in `/etc/config/dhcp`;
+all other dnsmasq servers, rebind domains and DHCP options are left untouched.
 
 The LuCI packages are architecture independent (`Architecture: all`); the
 `tailscale` core is built for the Redmi AX3000 ARMv7 target. All packages are

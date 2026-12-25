@@ -9,6 +9,15 @@
 | `luci-app-tailscale-community` | 官方 `tailscale` 包的 LuCI 界面 |
 | `tailscale` | 为红米 AX3000 ARMv7 交叉构建的当前上游 Tailscale 守护进程 |
 | `luci-app-ddns-lite` | 独立 DNSPod DDNS 客户端，支持旧版 Token 和腾讯云 TC3 签名 |
+| `luci-app-tailscale-magicdns` | 自动把 Tailscale MagicDNS 域名同步到 dnsmasq |
+
+`openwrt-25.12` 分支还会把这些包发布成 OpenWrt / ImmortalWrt 25.12
+（`apk-tools` 3）的 apk 源。`luci-app-tailscale-magicdns` 通过 dnsmasq 把
+tailnet 域名转发给 Tailscale DNS（`100.100.100.100`），并在 tailnet 改名后
+自动跟随新的 MagicDNS 后缀，局域网客户端因此可以解析
+`wrt.<tailnet>.ts.net`，续租 DHCP 后也可以直接用短名 `wrt`。它只管理
+`/etc/config/dhcp` 里的 `*.ts.net` 条目，其他 dnsmasq server、rebind domain
+和 DHCP option 都不会改动。
 
 LuCI 插件是 `Architecture: all`；`tailscale` 核心包为红米 AX3000 ARMv7
 单独构建。所有包连同签名索引一起发布到 `gh-pages` 分支，可以直接作为

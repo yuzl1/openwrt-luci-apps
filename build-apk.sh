@@ -152,6 +152,47 @@ mkpkg luci-app-ddns-lite 1.0.3-r1 noarch \
 	"$stage/rootfs" "$stage/scripts"
 
 #
+# luci-app-tailscale-magicdns (noarch)
+#
+stage=$OUT/.build-luci-app-tailscale-magicdns
+rm -rf "$stage"
+mkdir -p "$stage/rootfs/www" "$stage/scripts"
+cp -R "$HERE/luci-app-tailscale-magicdns/htdocs/." "$stage/rootfs/www/"
+cp -R "$HERE/luci-app-tailscale-magicdns/root/." "$stage/rootfs/"
+find "$stage/rootfs" -type f \( -path '*/init.d/*' -o -path '*/usr/sbin/*' \
+	-o -path '*/rpcd/ucode/*' -o -path '*/hotplug.d/*/*' \) \
+	-exec chmod 755 {} + 2>/dev/null || true
+
+cat > "$stage/scripts/post-install" <<'EOF'
+#!/bin/sh
+[ -n "$IPKG_INSTROOT" ] && exit 0
+if [ -x /etc/init.d/tailscale-magicdns ]; then
+	/usr/sbin/tailscale-magicdns-sync --force >/dev/null 2>&1 || true
+	/etc/init.d/tailscale-magicdns enable 2>/dev/null
+	/etc/init.d/tailscale-magicdns restart 2>/dev/null || /etc/init.d/tailscale-magicdns start 2>/dev/null
+fi
+rm -f /tmp/luci-indexcache*
+exit 0
+EOF
+
+cat > "$stage/scripts/pre-deinstall" <<'EOF'
+#!/bin/sh
+[ -n "$IPKG_INSTROOT" ] && exit 0
+if [ -x /etc/init.d/tailscale-magicdns ]; then
+	/etc/init.d/tailscale-magicdns stop 2>/dev/null || true
+	/etc/init.d/tailscale-magicdns disable 2>/dev/null || true
+fi
+exit 0
+EOF
+chmod 755 "$stage/scripts/"*
+
+prepare_meta "$stage/rootfs" luci-app-tailscale-magicdns /etc/config/tailscale-magicdns
+mkpkg luci-app-tailscale-magicdns 1.0.0-r1 noarch \
+	"LuCI Tailscale MagicDNS" \
+	"tailscale jsonfilter luci-base rpcd-mod-ucode ucode ucode-mod-fs ucode-mod-uci ucode-mod-ubus" \
+	"$stage/rootfs" "$stage/scripts"
+
+#
 # tailscale (arm_cortex-a7_neon-vfpv4 and mipsel_24kc)
 #
 VERSION=${TAILSCALE_VERSION:-1.104.1}
