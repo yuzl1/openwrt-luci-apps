@@ -206,4 +206,40 @@ sh -n "$APP/root/etc/hotplug.d/iface/95-tailscale-magicdns"
 python3 -m json.tool "$APP/root/usr/share/luci/menu.d/luci-app-tailscale-magicdns.json" >/dev/null
 python3 -m json.tool "$APP/root/usr/share/rpcd/acl.d/luci-app-tailscale-magicdns.json" >/dev/null
 
+# --- translations -------------------------------------------------------
+python3 "$ROOT/tools/mk-lmo.py" "$APP/po/zh_Hans/tailscale-magicdns.po" \
+	"$TMP/app.zh-cn.lmo" >/dev/null
+python3 - "$ROOT/tools/mk-lmo.py" \
+	"$APP/htdocs/luci-static/resources/view/tailscale-magicdns.js" \
+	"$APP/po/zh_Hans/tailscale-magicdns.po" <<'EOF'
+import importlib.util, re, struct, sys
+
+tool, view, po = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location('mklmo', tool)
+mk = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mk)
+
+entries = mk.parse_po(po)
+catalog = dict(entries)
+if not entries:
+	sys.exit('po file parsed to no entries')
+
+src = open(view, encoding='utf-8').read()
+used = {mk.unquote(m) for m in re.findall(r"_\(\s*'((?:[^'\\]|\\.)*)'", src)}
+missing = sorted(s for s in used if s not in catalog)
+if missing:
+	sys.exit('missing translations:\n  ' + '\n  '.join(missing))
+
+lmo = mk.build(entries)
+offset = struct.unpack('>I', lmo[-4:])[0]
+if (len(lmo) - 4 - offset) % 16:
+	sys.exit('index is not a multiple of 16 bytes')
+hashes = {struct.unpack('>I', lmo[i:i + 4])[0]
+	for i in range(offset, len(lmo) - 4, 16)}
+missing_hash = [k for k in catalog if mk.sfh(k.encode()) not in hashes]
+if missing_hash:
+	sys.exit('index misses keys: %r' % missing_hash[:3])
+print('translations ok: %d strings' % len(entries))
+EOF
+
 echo "tailscale-magicdns tests passed"

@@ -32,6 +32,19 @@ function syncNow() {
 	});
 }
 
+function stateText(state) {
+	switch (state) {
+	case 'Running':       return _('running');
+	case 'Starting':      return _('starting');
+	case 'Stopped':       return _('stopped');
+	case 'NeedsLogin':    return _('needs login');
+	case 'NeedsMachineAuth': return _('needs approval');
+	case 'NoState':
+	case '':              return _('not connected');
+	default:              return state || _('unavailable');
+	}
+}
+
 function renderStatus(status) {
 	status = status || {};
 
@@ -43,7 +56,7 @@ function renderStatus(status) {
 	return E('div', {}, [
 		E('p', {}, [
 			E('strong', {}, _('Tailscale state') + ': '),
-			status.backend_state || _('unavailable')
+			stateText(status.backend_state)
 		]),
 		E('p', {}, [
 			E('strong', {}, _('MagicDNS suffix') + ': '),

@@ -122,6 +122,9 @@ option 119，其他 dnsmasq 配置保持不变。
 如果路由器上还没有 `tailscale`，`apk add` 会从已启用的官方源自动补装。
 卸载用 `apk del luci-app-tailscale-magicdns`。
 
+从 1.0.0-r5 起包里自带简体中文翻译（`tailscale-magicdns.zh-cn.lmo`），
+LuCI 语言是中文时页面自动显示中文；其它语言回落到英文。
+
 ## 修改 Tailscale 监听端口
 
 **常规设置** 标签里新增了 **Listen Port** 一项（UDP，默认 `41641`）。

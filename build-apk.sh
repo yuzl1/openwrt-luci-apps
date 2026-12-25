@@ -178,6 +178,13 @@ rm -rf "$stage"
 mkdir -p "$stage/rootfs/www" "$stage/scripts"
 cp -R "$HERE/luci-app-tailscale-magicdns/htdocs/." "$stage/rootfs/www/"
 cp -R "$HERE/luci-app-tailscale-magicdns/root/." "$stage/rootfs/"
+# LuCI loads every /usr/lib/lua/luci/i18n/<name>.<lang>.lmo at runtime, so the
+# Chinese catalog is compiled from the .po source shipped with the package.
+i18n=$stage/rootfs/usr/lib/lua/luci/i18n
+mkdir -p "$i18n"
+python3 "$HERE/tools/mk-lmo.py" \
+	"$HERE/luci-app-tailscale-magicdns/po/zh_Hans/tailscale-magicdns.po" \
+	"$i18n/tailscale-magicdns.zh-cn.lmo"
 find "$stage/rootfs" -type f \( -path '*/init.d/*' -o -path '*/usr/sbin/*' \
 	-o -path '*/rpcd/ucode/*' -o -path '*/hotplug.d/*/*' \) \
 	-exec chmod 755 {} + 2>/dev/null || true
@@ -210,7 +217,7 @@ EOF
 chmod 755 "$stage/scripts/"*
 
 prepare_meta "$stage/rootfs" luci-app-tailscale-magicdns /etc/config/tailscale-magicdns
-mkpkg luci-app-tailscale-magicdns 1.0.0-r4 noarch \
+mkpkg luci-app-tailscale-magicdns 1.0.0-r5 noarch \
 	"LuCI Tailscale MagicDNS" \
 	"tailscale jsonfilter luci-base rpcd-mod-ucode ucode ucode-mod-fs ucode-mod-uci ucode-mod-ubus" \
 	"$stage/rootfs" "$stage/scripts"

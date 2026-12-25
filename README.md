@@ -110,6 +110,10 @@ and DHCP option 119 entries in `/etc/config/dhcp` are managed; everything else
 is left as it is. If `tailscale` is not installed yet, `apk add` pulls it from
 the enabled official feeds.
 
+Since 1.0.0-r5 the package ships a Simplified Chinese catalog
+(`tailscale-magicdns.zh-cn.lmo`) in `/usr/lib/lua/luci/i18n`; the page follows
+the LuCI language and falls back to English.
+
 ## Changing the Tailscale listen port
 
 The *General Settings* tab has a **Listen Port** field (UDP, default
