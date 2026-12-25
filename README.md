@@ -114,6 +114,16 @@ Since 1.0.0-r5 the package ships a Simplified Chinese catalog
 (`tailscale-magicdns.zh-cn.lmo`) in `/usr/lib/lua/luci/i18n`; the page follows
 the LuCI language and falls back to English.
 
+The `*.ts.net` suffix comes from the Tailscale control plane and **cannot be
+customised** — only node names can. To get short names inside the LAN, set
+**Simple domain for tailnet peers** (`alias_domain`): every tailnet machine is
+then published in the router's local DNS under that domain, so with `lan` the
+names `oracle.lan` and `iphone-14-pro.lan` resolve without the `ts.net` part.
+Records go to `/tmp/hosts/tailscale-magicdns-alias`, which dnsmasq re-reads on
+SIGHUP (the same mechanism static leases use); `/etc/config/dhcp` is never
+touched and MagicDNS itself keeps working. Leave the field empty to disable it.
+Only names and `100.64.0.0/10` addresses reported by Tailscale are added.
+
 Resource use: the only resident process is a busybox `sh` loop (about 1 MB RSS,
 of which ~0.9 MB is code shared with every other busybox process — roughly
 60 KB private), running one sync every 300 s at ~0.1–0.2 s of CPU time. The page

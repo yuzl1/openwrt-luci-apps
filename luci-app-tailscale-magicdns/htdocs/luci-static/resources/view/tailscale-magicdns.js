@@ -76,6 +76,11 @@ function renderStatus(status) {
 			(+status.interval === 0) ? _('polling disabled')
 				: (status.sync_running ? _('running') : _('not running'))
 		]),
+		status.alias_domain ? E('p', {}, [
+			E('strong', {}, _('Alias domain') + ': '),
+			E('code', {}, status.alias_domain),
+			' (' + (status.alias_records || 0) + ' ' + _('records') + ')'
+		]) : '',
 		E('p', {}, [
 			E('button', {
 				'class': 'btn cbi-button cbi-button-action',
@@ -125,6 +130,19 @@ return view.extend({
 			_('Advertise the suffix through DHCP option 119 so LAN clients can use short names such as "wrt". Clients need to renew their DHCP lease to pick it up.'));
 		o.default = '1';
 		o.rmempty = false;
+
+		o = s.option(form.Value, 'alias_domain', _('Simple domain for tailnet peers'),
+			_('Also publish every tailnet machine in the local DNS under this domain, for example "lan" answers "oracle.lan". Leave empty to disable. Only names known to Tailscale are added; /etc/config/dhcp is not touched.'));
+		o.default = '';
+		o.placeholder = 'lan';
+		o.rmempty = true;
+		o.validate = function(section_id, value) {
+			if (!value)
+				return true;
+			if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(value))
+				return _('Enter a domain such as "lan" or "home.arpa" using lowercase letters, digits, hyphens and dots.');
+			return true;
+		};
 
 		o = s.option(form.Value, 'interval', _('Check interval (seconds)'),
 			_('How often the background service checks the MagicDNS suffix (30 - 86400 seconds). Enter 0 to stop the background process: interface events and the "Sync now" button keep working, and the router then uses no memory for polling.'));

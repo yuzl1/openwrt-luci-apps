@@ -217,7 +217,7 @@ EOF
 chmod 755 "$stage/scripts/"*
 
 prepare_meta "$stage/rootfs" luci-app-tailscale-magicdns /etc/config/tailscale-magicdns
-mkpkg luci-app-tailscale-magicdns 1.0.0-r7 noarch \
+mkpkg luci-app-tailscale-magicdns 1.0.0-r8 noarch \
 	"LuCI Tailscale MagicDNS" \
 	"tailscale jsonfilter luci-base rpcd-mod-ucode ucode ucode-mod-fs ucode-mod-uci ucode-mod-ubus" \
 	"$stage/rootfs" "$stage/scripts"

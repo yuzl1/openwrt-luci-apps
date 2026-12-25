@@ -125,6 +125,15 @@ option 119，其他 dnsmasq 配置保持不变。
 从 1.0.0-r5 起包里自带简体中文翻译（`tailscale-magicdns.zh-cn.lmo`），
 LuCI 语言是中文时页面自动显示中文；其它语言回落到英文。
 
+MagicDNS 的 `*.ts.net` 后缀由 Tailscale 服务端分配，**不能自定义**，只能改
+节点名。想在局域网里用更简单的名字，就填 **Tailscale 节点的简短域名**
+（`alias_domain`）：插件会把 tailnet 里每台机器的名字额外发布到路由器本地
+DNS 的这个域名下，例如填 `lan` 后 `oracle.lan`、`iphone-14-pro.lan` 都能
+直接解析，不用带 `ts.net`。实现方式是写 `/tmp/hosts/tailscale-magicdns-alias`
+后让 dnsmasq 重读（和静态租约同一机制），**不改 `/etc/config/dhcp`**，也不
+影响 MagicDNS 本身；留空即关闭。只收录 Tailscale 已知的节点名和
+`100.64.0.0/10` 地址，其他记录一概不碰。
+
 资源占用：后台只有一个 busybox `sh` 循环（RSS 约 1 MB，其中约 0.9 MB 是与
 系统其它 busybox 进程共享的代码页，独占部分约 60 KB），每 300 秒执行一次
 同步，单次约 0.1–0.2 秒 CPU 时间；页面是浏览器里跑的 JavaScript，rpcd 里的

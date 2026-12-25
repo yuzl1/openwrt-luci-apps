@@ -1,7 +1,7 @@
 #!/usr/bin/env ucode
 'use strict';
 
-import { access, popen } from 'fs';
+import { access, popen, readfile } from 'fs';
 import { cursor } from 'uci';
 
 const uci = cursor();
@@ -60,13 +60,33 @@ function read_settings() {
 	const enabled = uci.get(CFG, 'settings', 'enabled');
 	const search = uci.get(CFG, 'settings', 'add_search_domain');
 	let interval = int(uci.get(CFG, 'settings', 'interval') || 300);
-	if (interval < 30 || interval > 86400)
+	if (interval != 0 && (interval < 30 || interval > 86400))
 		interval = 300;
+	const alias = uci.get(CFG, 'settings', 'alias_domain');
 	return {
 		enabled: (enabled == null) ? '1' : ('' + enabled),
 		add_search_domain: (search == null) ? '1' : ('' + search),
-		interval: interval
+		interval: interval,
+		alias_domain: (alias == null) ? '' : ('' + alias)
 	};
+}
+
+function alias_records(alias) {
+	if (!length(alias))
+		return 0;
+	let count = 0;
+	let data = null;
+	try {
+		data = readfile('/tmp/hosts/tailscale-magicdns-alias');
+	} catch (e) {
+		return 0;
+	}
+	if (data == null)
+		return 0;
+	for (let line in split(data, '\n'))
+		if (length(line) && substr(line, 0, 1) != '#')
+			count++;
+	return count;
 }
 
 function read_dhcp() {
@@ -140,6 +160,8 @@ function collect_status() {
 		enabled: settings.enabled,
 		add_search_domain: settings.add_search_domain,
 		interval: settings.interval,
+		alias_domain: settings.alias_domain,
+		alias_records: alias_records(settings.alias_domain),
 		ts_server: ts_server,
 		ts_rebind: ts_rebind,
 		ts_search: ts_search

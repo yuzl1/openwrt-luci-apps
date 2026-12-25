@@ -12,6 +12,10 @@ trap 'rm -rf "$TMP"' EXIT
 
 TAB=$(printf '\t')
 
+export HOSTS_DIR="$TMP/hosts"
+export ALIAS_FILE="$HOSTS_DIR/tailscale-magicdns-alias"
+export STATUS_JSON="$TMP/status.json"
+
 export TEST_LOG="$TMP/syslog"
 export TEST_UCI_STATE="$TMP/uci.state"
 export TEST_COMMITS="$TMP/commits"
@@ -198,6 +202,40 @@ set_suffix tail5abfcb.ts.net.
 run_sync
 assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/tail5abfcb.ts.net/100.100.100.100')" 1 "trailing dot normalised"
 assert_eq "$(uci_count 'dhcp.@dnsmasq[0].rebind_domain' 'tail5abfcb.ts.net.')" 0 "no trailing dot in rebind"
+
+# --- alias domain --------------------------------------------------------
+reset_state
+mkdir -p "$HOSTS_DIR"
+rm -f "$ALIAS_FILE"
+uci_line tailscale-magicdns.settings.alias_domain lan
+export TEST_TAILSCALE_JSON='{"BackendState":"Running","MagicDNSSuffix":"tail5abfcb.ts.net","Self":{"DNSName":"wrt.tail5abfcb.ts.net."},"Peer":[{"DNSName":"oracle.tail5abfcb.ts.net.","TailscaleIPs":["100.89.146.105"]},{"DNSName":"iphone-14-pro.tail5abfcb.ts.net.","TailscaleIPs":["100.110.134.68"]},{"DNSName":"bad_name.tail5abfcb.ts.net.","TailscaleIPs":["100.1.2.3"]},{"DNSName":"nope.tail5abfcb.ts.net.","TailscaleIPs":["192.168.1.9"]}]}'
+run_sync
+[ -f "$ALIAS_FILE" ] || fail "alias hosts file was not written"
+grep -qx '100.89.146.105 oracle.lan' "$ALIAS_FILE" || fail "oracle.lan record missing"
+grep -qx '100.110.134.68 iphone-14-pro.lan' "$ALIAS_FILE" || fail "hyphenated record missing"
+grep -q 'bad_name' "$ALIAS_FILE" && fail "invalid host name was written"
+grep -q '192.168.1.9' "$ALIAS_FILE" && fail "non-tailscale address was written"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 2 "reload for dhcp change and alias write"
+
+run_sync
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 2 "no reload while alias records are stable"
+
+export TEST_TAILSCALE_JSON='{"BackendState":"Running","MagicDNSSuffix":"tail5abfcb.ts.net","Peer":[{"DNSName":"oracle.tail5abfcb.ts.net.","TailscaleIPs":["100.99.9.9"]}]}'
+run_sync
+grep -qx '100.99.9.9 oracle.lan' "$ALIAS_FILE" || fail "changed peer address not updated"
+grep -q 'iphone' "$ALIAS_FILE" && fail "stale peer record kept"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 3 "reload after alias change"
+
+uci_replace tailscale-magicdns.settings.alias_domain ''
+run_sync
+[ -e "$ALIAS_FILE" ] && fail "alias file not removed when the domain is cleared"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 4 "reload after clearing the alias domain"
+
+uci_replace tailscale-magicdns.settings.alias_domain 'Bad_Domain'
+run_sync
+[ -e "$ALIAS_FILE" ] && fail "invalid alias domain must not create records"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 4 "no reload for an invalid alias domain"
+assert_eq "$(ls "$HOSTS_DIR"/.tsmd-* 2>/dev/null | wc -l | tr -d ' ')" 0 "temporary files cleaned up"
 
 # --- syntax / JSON validation -------------------------------------------
 sh -n "$SYNC"

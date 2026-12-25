@@ -110,3 +110,18 @@ msgstr "需要授权"
 
 msgid "not connected"
 msgstr "未连接"
+
+msgid "Simple domain for tailnet peers"
+msgstr "Tailscale 节点的简短域名"
+
+msgid "Also publish every tailnet machine in the local DNS under this domain, for example \"lan\" answers \"oracle.lan\". Leave empty to disable. Only names known to Tailscale are added; /etc/config/dhcp is not touched."
+msgstr "把 tailnet 里的每台机器也发布到路由器本地 DNS 的这个域名下，例如填 \"lan\" 就能解析 oracle.lan。留空表示关闭。只添加 Tailscale 已知的名字，不会改动 /etc/config/dhcp。"
+
+msgid "Enter a domain such as \"lan\" or \"home.arpa\" using lowercase letters, digits, hyphens and dots."
+msgstr "请输入形如 \"lan\" 或 \"home.arpa\" 的域名，只能用小写字母、数字、连字符和点。"
+
+msgid "Alias domain"
+msgstr "别名域"
+
+msgid "records"
+msgstr "条记录"
