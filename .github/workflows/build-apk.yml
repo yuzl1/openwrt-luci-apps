@@ -25,8 +25,15 @@ jobs:
 
       - name: Download apk-tools-static
         run: |
+          # Alpine rotates old package revisions out of the mirror, so resolve
+          # the current apk-tools-static build instead of pinning a revision.
+          APK_TOOLS_FILE=$(curl -fsSL \
+            https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/ |
+            grep -oE 'apk-tools-static-[0-9.]+-r[0-9]+\.apk' | sort -u | sort -V | tail -n1)
+          test -n "$APK_TOOLS_FILE"
+          echo "Using $APK_TOOLS_FILE"
           curl -fL -o /tmp/apk-tools-static.apk \
-            https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/apk-tools-static-3.0.8-r0.apk
+            "https://dl-cdn.alpinelinux.org/alpine/v3.23/main/x86_64/$APK_TOOLS_FILE"
           mkdir -p /tmp/apk-static
           tar -xzf /tmp/apk-tools-static.apk -C /tmp/apk-static
           /tmp/apk-static/sbin/apk.static --version
