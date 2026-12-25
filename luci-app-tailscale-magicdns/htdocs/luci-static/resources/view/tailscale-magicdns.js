@@ -73,7 +73,8 @@ function renderStatus(status) {
 		]),
 		E('p', {}, [
 			E('strong', {}, _('Sync daemon') + ': '),
-			status.sync_running ? _('running') : _('not running')
+			(+status.interval === 0) ? _('polling disabled')
+				: (status.sync_running ? _('running') : _('not running'))
 		]),
 		E('p', {}, [
 			E('button', {

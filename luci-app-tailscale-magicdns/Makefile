@@ -8,7 +8,7 @@ LUCI_DESCRIPTION:=Keeps dnsmasq in sync with the current Tailscale MagicDNS suff
 PKG_DESCRIPTION:=$(LUCI_DESCRIPTION)
 PKG_MAINTAINER:=yuzl1
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=6
+PKG_RELEASE:=7
 
 LUCI_DEPENDS:=+tailscale +jsonfilter +luci-base +rpcd-mod-ucode \
 	+ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus

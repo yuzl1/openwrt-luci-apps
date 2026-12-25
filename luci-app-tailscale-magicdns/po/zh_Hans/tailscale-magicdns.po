@@ -72,6 +72,9 @@ msgstr "运行中"
 msgid "not running"
 msgstr "未运行"
 
+msgid "polling disabled"
+msgstr "轮询已关闭"
+
 msgid "Sync now"
 msgstr "立即同步"
 
