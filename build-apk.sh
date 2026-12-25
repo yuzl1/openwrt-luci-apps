@@ -208,6 +208,11 @@ cp "$stage/scripts/post-install" "$stage/scripts/post-upgrade"
 cat > "$stage/scripts/pre-deinstall" <<'EOF'
 #!/bin/sh
 [ -n "$IPKG_INSTROOT" ] && exit 0
+# Undo the dnsmasq settings this package took over (local=/<domain>/ and
+# localservice) while the sync script is still on disk.
+if [ -x /usr/sbin/tailscale-magicdns-sync ]; then
+	/usr/sbin/tailscale-magicdns-sync --cleanup >/dev/null 2>&1 || true
+fi
 if [ -x /etc/init.d/tailscale-magicdns ]; then
 	/etc/init.d/tailscale-magicdns stop 2>/dev/null || true
 	/etc/init.d/tailscale-magicdns disable 2>/dev/null || true
@@ -217,7 +222,7 @@ EOF
 chmod 755 "$stage/scripts/"*
 
 prepare_meta "$stage/rootfs" luci-app-tailscale-magicdns /etc/config/tailscale-magicdns
-mkpkg luci-app-tailscale-magicdns 1.0.0-r8 noarch \
+mkpkg luci-app-tailscale-magicdns 1.0.0-r9 noarch \
 	"LuCI Tailscale MagicDNS" \
 	"tailscale jsonfilter luci-base rpcd-mod-ucode ucode ucode-mod-fs ucode-mod-uci ucode-mod-ubus" \
 	"$stage/rootfs" "$stage/scripts"

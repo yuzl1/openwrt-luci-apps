@@ -115,14 +115,40 @@ Since 1.0.0-r5 the package ships a Simplified Chinese catalog
 the LuCI language and falls back to English.
 
 The `*.ts.net` suffix comes from the Tailscale control plane and **cannot be
-customised** — only node names can. To get short names inside the LAN, set
-**Simple domain for tailnet peers** (`alias_domain`): every tailnet machine is
-then published in the router's local DNS under that domain, so with `lan` the
-names `oracle.lan` and `iphone-14-pro.lan` resolve without the `ts.net` part.
+customised** — only node names can. **Simple domain for tailnet peers**
+(`alias_domain`) gives the whole tailnet a short domain of your own: with
+`home`, every machine in the tailnet — this router included — is published as
+`<name>.home` pointing at its `100.x` address. The records are derived from
+`tailscale status --json` on every router running the app, so two routers
+converge on the same answers by themselves, with no router-to-router sync and
+nothing to do by hand when the tailnet changes.
+
 Records go to `/tmp/hosts/tailscale-magicdns-alias`, which dnsmasq re-reads on
-SIGHUP (the same mechanism static leases use); `/etc/config/dhcp` is never
-touched and MagicDNS itself keeps working. Leave the field empty to disable it.
-Only names and `100.64.0.0/10` addresses reported by Tailscale are added.
+SIGHUP (the same mechanism static leases use). Two dnsmasq options are managed
+alongside them and restored afterwards:
+
+* `local=/<domain>/` — answer the zone from local data only, never forward it.
+* `localservice=0` — OpenWrt's default `local-service` silently drops every
+  query that arrives from `tailscale0`, because that interface is a `/32`, so
+  tailnet peers never count as a local subnet.
+
+The previous `localservice` value is remembered and put back when the domain is
+cleared, **Answer DNS queries from the tailnet** is turned off, or the package
+is removed (`tailscale-magicdns-sync --cleanup`).
+
+To make the domain work for every device, point the tailnet at the router once
+in the Tailscale admin console (*DNS*):
+
+1. *Nameservers → Add nameserver → Custom…* with the router's tailnet address,
+   enable **Restrict to search domain** and enter the same domain;
+2. add that domain under **Search domains**, so `ping oracle` works as well;
+3. leave **Override local DNS** off — only the one domain is delegated to the
+   router, all other lookups keep using the current resolver.
+
+The status panel shows the address and domain to enter. Devices with MagicDNS
+enabled then resolve those names from anywhere in the tailnet, while LAN
+clients behind the router — and clients of routed subnets — keep resolving them
+directly from dnsmasq.
 
 Resource use: the only resident process is a busybox `sh` loop (about 1 MB RSS,
 of which ~0.9 MB is code shared with every other busybox process — roughly

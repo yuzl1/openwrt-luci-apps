@@ -126,13 +126,32 @@ option 119，其他 dnsmasq 配置保持不变。
 LuCI 语言是中文时页面自动显示中文；其它语言回落到英文。
 
 MagicDNS 的 `*.ts.net` 后缀由 Tailscale 服务端分配，**不能自定义**，只能改
-节点名。想在局域网里用更简单的名字，就填 **Tailscale 节点的简短域名**
-（`alias_domain`）：插件会把 tailnet 里每台机器的名字额外发布到路由器本地
-DNS 的这个域名下，例如填 `lan` 后 `oracle.lan`、`iphone-14-pro.lan` 都能
-直接解析，不用带 `ts.net`。实现方式是写 `/tmp/hosts/tailscale-magicdns-alias`
-后让 dnsmasq 重读（和静态租约同一机制），**不改 `/etc/config/dhcp`**，也不
-影响 MagicDNS 本身；留空即关闭。只收录 Tailscale 已知的节点名和
-`100.64.0.0/10` 地址，其他记录一概不碰。
+节点名。**Tailscale 节点的简短域名**（`alias_domain`）给整个 tailnet 一个
+自己的短域名：填 `home` 后，tailnet 里每台机器（包括这台路由器）都会额外发布
+为 `<名字>.home`，指向它的 `100.x` 地址。记录由每台装了插件的路由器各自从
+`tailscale status --json` 推导，所以两台路由器会自动得到一致的答案，既不
+需要路由器之间互相同步，tailnet 变化时也不用任何手工操作。
+
+记录写在 `/tmp/hosts/tailscale-magicdns-alias`，dnsmasq 重载时重读（和静态
+租约同一机制）。同时插件会管理两个 dnsmasq 选项，并在功能关闭后还原：
+
+* `local=/<域名>/`：这个域只从本地数据应答，绝不往上转发。
+* `localservice=0`：OpenWrt 默认的 `local-service` 会静默丢弃所有来自
+  `tailscale0` 的查询（该接口是 /32，tailnet 对端永远不算本地网段）。原来的
+  值会被记住，在清空域名、关闭 **接受 tailnet 的 DNS 查询**、或卸载时
+  （`tailscale-magicdns-sync --cleanup`）恢复。
+
+要让这个域名对所有设备生效，只需在 Tailscale 后台（*DNS* 页面）配一次：
+
+1. *Nameservers → Add nameserver → Custom…* 填路由器的 tailnet 地址，打开
+   **Restrict to search domain** 并填同一个域名；
+2. 在 **Search domains** 里加上这个域名，这样 `ping oracle` 也能用；
+3. **Override local DNS** 保持关闭 —— 只把这一个域交给路由器，其它解析
+   完全不变。
+
+插件的状态面板会直接显示要填的地址和域名。开启 MagicDNS 的设备之后在任何
+地方都能解析这些名字；路由器后面的局域网客户端、以及子网路由后的客户端，
+本来就是直接问路由器的 dnsmasq。
 
 资源占用：后台只有一个 busybox `sh` 循环（RSS 约 1 MB，其中约 0.9 MB 是与
 系统其它 busybox 进程共享的代码页，独占部分约 60 KB），每 300 秒执行一次

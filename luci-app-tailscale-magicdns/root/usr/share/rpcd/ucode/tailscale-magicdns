@@ -59,6 +59,7 @@ function read_settings() {
 	uci.load(CFG);
 	const enabled = uci.get(CFG, 'settings', 'enabled');
 	const search = uci.get(CFG, 'settings', 'add_search_domain');
+	const accept = uci.get(CFG, 'settings', 'accept_tailnet_queries');
 	let interval = int(uci.get(CFG, 'settings', 'interval') || 300);
 	if (interval != 0 && (interval < 30 || interval > 86400))
 		interval = 300;
@@ -66,6 +67,7 @@ function read_settings() {
 	return {
 		enabled: (enabled == null) ? '1' : ('' + enabled),
 		add_search_domain: (search == null) ? '1' : ('' + search),
+		accept_tailnet_queries: (accept == null) ? '1' : ('' + accept),
 		interval: interval,
 		alias_domain: (alias == null) ? '' : ('' + alias)
 	};
@@ -93,6 +95,8 @@ function read_dhcp() {
 	let server = [];
 	let rebind = [];
 	let dhcp_option = [];
+	let local = [];
+	let localservice = '';
 	let seen = false;
 
 	uci.load('dhcp');
@@ -102,10 +106,18 @@ function read_dhcp() {
 		seen = true;
 		server = list_of(s.server);
 		rebind = list_of(s.rebind_domain);
+		local = list_of(s.local);
+		localservice = (s.localservice == null) ? '' : ('' + s.localservice);
 	});
 	dhcp_option = list_of(uci.get('dhcp', 'lan', 'dhcp_option'));
 
-	return { server: server, rebind: rebind, dhcp_option: dhcp_option };
+	return {
+		server: server,
+		rebind: rebind,
+		dhcp_option: dhcp_option,
+		local: local,
+		localservice: localservice
+	};
 }
 
 function collect_status() {
@@ -121,6 +133,15 @@ function collect_status() {
 
 	const fqdn = ts?.Self?.DNSName ? strip_dot(ts.Self.DNSName) : '';
 	const backend_state = ts?.BackendState || '';
+	const tailnet_ips = (ts?.Self?.TailscaleIPs != null) ? ts.Self.TailscaleIPs : [];
+	const tailnet_ip = length(tailnet_ips) ? ('' + tailnet_ips[0]) : '';
+
+	// Ready for the tailnet when the alias zone is served from local data and
+	// dnsmasq accepts queries from sources outside its own subnets.
+	const alias_local_entry = (length(settings.alias_domain) > 0 &&
+		index(dhcp.local, '/' + settings.alias_domain + '/') >= 0);
+	const dns_ready = (alias_local_entry && dhcp.localservice == '0' &&
+		settings.accept_tailnet_queries != '0');
 
 	const ts_server = [];
 	const ts_rebind = [];
@@ -162,6 +183,12 @@ function collect_status() {
 		interval: settings.interval,
 		alias_domain: settings.alias_domain,
 		alias_records: alias_records(settings.alias_domain),
+		tailnet_ip: tailnet_ip,
+		accept_tailnet_queries: settings.accept_tailnet_queries,
+		alias_local_entry: alias_local_entry,
+		dns_ready: dns_ready,
+		localservice: dhcp.localservice,
+		dhcp_local: dhcp.local,
 		ts_server: ts_server,
 		ts_rebind: ts_rebind,
 		ts_search: ts_search

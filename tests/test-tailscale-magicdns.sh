@@ -42,8 +42,14 @@ reset_state() {
 	uci_line tailscale-magicdns.settings.interval 300
 	uci_line 'dhcp.@dnsmasq[0].server' '/corp.example/192.168.1.2'
 	uci_line 'dhcp.@dnsmasq[0].rebind_domain' 'yu1998.online'
+	uci_line 'dhcp.@dnsmasq[0].local' '/lan/'
+	uci_line 'dhcp.@dnsmasq[0].localservice' '1'
 	uci_line dhcp.lan.dhcp_option '6,192.168.1.1'
 	uci_line dhcp.lan.dhcp_option '3,192.168.1.1'
+}
+
+uci_get_key() {
+	awk -F "$TAB" -v k="$1" '$1 == k { print $2; exit }' "$TEST_UCI_STATE"
 }
 
 uci_line() {
@@ -207,28 +213,49 @@ assert_eq "$(uci_count 'dhcp.@dnsmasq[0].rebind_domain' 'tail5abfcb.ts.net.')" 0
 reset_state
 mkdir -p "$HOSTS_DIR"
 rm -f "$ALIAS_FILE"
-uci_line tailscale-magicdns.settings.alias_domain lan
-export TEST_TAILSCALE_JSON='{"BackendState":"Running","MagicDNSSuffix":"tail5abfcb.ts.net","Self":{"DNSName":"wrt.tail5abfcb.ts.net."},"Peer":[{"DNSName":"oracle.tail5abfcb.ts.net.","TailscaleIPs":["100.89.146.105"]},{"DNSName":"iphone-14-pro.tail5abfcb.ts.net.","TailscaleIPs":["100.110.134.68"]},{"DNSName":"bad_name.tail5abfcb.ts.net.","TailscaleIPs":["100.1.2.3"]},{"DNSName":"nope.tail5abfcb.ts.net.","TailscaleIPs":["192.168.1.9"]}]}'
+uci_line tailscale-magicdns.settings.alias_domain home
+export TEST_TAILSCALE_JSON='{"BackendState":"Running","MagicDNSSuffix":"tail5abfcb.ts.net","Self":{"DNSName":"wrt.tail5abfcb.ts.net.","TailscaleIPs":["100.123.105.63"]},"Peer":[{"DNSName":"oracle.tail5abfcb.ts.net.","TailscaleIPs":["100.89.146.105"]},{"DNSName":"iphone-14-pro.tail5abfcb.ts.net.","TailscaleIPs":["100.110.134.68"]},{"DNSName":"bad_name.tail5abfcb.ts.net.","TailscaleIPs":["100.1.2.3"]},{"DNSName":"nope.tail5abfcb.ts.net.","TailscaleIPs":["192.168.1.9"]}]}'
 run_sync
 [ -f "$ALIAS_FILE" ] || fail "alias hosts file was not written"
-grep -qx '100.89.146.105 oracle.lan' "$ALIAS_FILE" || fail "oracle.lan record missing"
-grep -qx '100.110.134.68 iphone-14-pro.lan' "$ALIAS_FILE" || fail "hyphenated record missing"
+grep -qx '100.89.146.105 oracle.home' "$ALIAS_FILE" || fail "oracle.home record missing"
+grep -qx '100.110.134.68 iphone-14-pro.home' "$ALIAS_FILE" || fail "hyphenated record missing"
+grep -qx '100.123.105.63 wrt.home' "$ALIAS_FILE" || fail "router self record missing"
 grep -q 'bad_name' "$ALIAS_FILE" && fail "invalid host name was written"
 grep -q '192.168.1.9' "$ALIAS_FILE" && fail "non-tailscale address was written"
-assert_eq "$(line_count "$TEST_RELOAD_LOG")" 2 "reload for dhcp change and alias write"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/home/')" 1 "alias domain marked local"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/lan/')" 1 "unrelated local domain kept"
+assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].localservice')" 0 "local-service disabled for tailnet queries"
+assert_eq "$(uci_get_key 'tailscale-magicdns.state.localservice_prev')" 1 "previous localservice remembered"
+assert_eq "$(uci_get_key 'tailscale-magicdns.state.managed_local')" '/home/' "managed local entry remembered"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].server' '/corp.example/192.168.1.2')" 1 "unrelated server kept"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 1 "one reload for a run that changes everything"
+assert_eq "$(grep -c '^tailscale-magicdns$' "$TEST_COMMITS" || true)" 1 "state change committed"
 
 run_sync
-assert_eq "$(line_count "$TEST_RELOAD_LOG")" 2 "no reload while alias records are stable"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 1 "no reload while alias state is stable"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/home/')" 1 "local entry not duplicated"
+assert_eq "$(grep -c '^dhcp$' "$TEST_COMMITS" || true)" 2 "no extra dhcp commit when stable"
 
-export TEST_TAILSCALE_JSON='{"BackendState":"Running","MagicDNSSuffix":"tail5abfcb.ts.net","Peer":[{"DNSName":"oracle.tail5abfcb.ts.net.","TailscaleIPs":["100.99.9.9"]}]}'
+export TEST_TAILSCALE_JSON='{"BackendState":"Running","MagicDNSSuffix":"tail5abfcb.ts.net","Self":{"DNSName":"wrt.tail5abfcb.ts.net.","TailscaleIPs":["100.123.105.63"]},"Peer":[{"DNSName":"oracle.tail5abfcb.ts.net.","TailscaleIPs":["100.99.9.9"]}]}'
 run_sync
-grep -qx '100.99.9.9 oracle.lan' "$ALIAS_FILE" || fail "changed peer address not updated"
+grep -qx '100.99.9.9 oracle.home' "$ALIAS_FILE" || fail "changed peer address not updated"
 grep -q 'iphone' "$ALIAS_FILE" && fail "stale peer record kept"
-assert_eq "$(line_count "$TEST_RELOAD_LOG")" 3 "reload after alias change"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 2 "reload after alias change"
+
+# a second router publishes the same tailnet roster, so both answer alike
+uci_replace tailscale-magicdns.settings.alias_domain lan
+run_sync
+grep -qx '100.99.9.9 oracle.lan' "$ALIAS_FILE" || fail "renamed alias domain not applied"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/home/')" 0 "old local domain removed"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/lan/')" 1 "existing local domain reused, not duplicated"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 3 "reload after alias domain change"
 
 uci_replace tailscale-magicdns.settings.alias_domain ''
 run_sync
 [ -e "$ALIAS_FILE" ] && fail "alias file not removed when the domain is cleared"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/lan/')" 1 "hand-written local domain kept"
+assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].localservice')" 1 "localservice restored"
+assert_eq "$(uci_get_key 'tailscale-magicdns.state.localservice_managed')" '' "localservice ownership cleared"
 assert_eq "$(line_count "$TEST_RELOAD_LOG")" 4 "reload after clearing the alias domain"
 
 uci_replace tailscale-magicdns.settings.alias_domain 'Bad_Domain'
@@ -236,6 +263,28 @@ run_sync
 [ -e "$ALIAS_FILE" ] && fail "invalid alias domain must not create records"
 assert_eq "$(line_count "$TEST_RELOAD_LOG")" 4 "no reload for an invalid alias domain"
 assert_eq "$(ls "$HOSTS_DIR"/.tsmd-* 2>/dev/null | wc -l | tr -d ' ')" 0 "temporary files cleaned up"
+
+# --- tailnet queries can be turned off without losing the alias records --
+uci_replace tailscale-magicdns.settings.alias_domain home
+uci_replace tailscale-magicdns.settings.accept_tailnet_queries 0
+run_sync
+grep -qx '100.99.9.9 oracle.home' "$ALIAS_FILE" || fail "alias records missing with tailnet queries off"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/home/')" 1 "local domain still declared"
+assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].localservice')" 1 "localservice untouched when option is off"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 5 "reload after enabling the alias domain"
+
+uci_replace tailscale-magicdns.settings.accept_tailnet_queries 1
+run_sync
+assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].localservice')" 0 "localservice relaxed when option is on"
+assert_eq "$(uci_get_key 'tailscale-magicdns.state.localservice_prev')" 1 "original localservice remembered"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 6 "reload after turning tailnet queries on"
+
+# --- cleanup on uninstall ------------------------------------------------
+run_sync --cleanup
+[ -e "$ALIAS_FILE" ] && fail "cleanup left the alias file behind"
+assert_eq "$(uci_count 'dhcp.@dnsmasq[0].local' '/home/')" 0 "cleanup removed the local domain"
+assert_eq "$(uci_get_key 'dhcp.@dnsmasq[0].localservice')" 1 "cleanup restored localservice"
+assert_eq "$(line_count "$TEST_RELOAD_LOG")" 7 "cleanup reloads dnsmasq once"
 
 # --- syntax / JSON validation -------------------------------------------
 sh -n "$SYNC"

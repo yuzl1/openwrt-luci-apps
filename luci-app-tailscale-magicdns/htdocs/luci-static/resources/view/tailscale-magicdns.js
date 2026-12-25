@@ -81,6 +81,15 @@ function renderStatus(status) {
 			E('code', {}, status.alias_domain),
 			' (' + (status.alias_records || 0) + ' ' + _('records') + ')'
 		]) : '',
+		status.alias_domain ? E('p', {}, [
+			E('strong', {}, _('Tailnet DNS') + ': '),
+			E('strong', { 'style': 'color:' + (status.dns_ready ? 'green' : '#c00') },
+				status.dns_ready ? _('ready') : _('not ready'))
+		]) : '',
+		(status.alias_domain && status.tailnet_ip) ? E('p', {}, [
+			_('In the Tailscale admin console, add nameserver %s with "Restrict to search domain" set to %s, then add %s to the search domains.')
+				.format(status.tailnet_ip, status.alias_domain, status.alias_domain)
+		]) : '',
 		E('p', {}, [
 			E('button', {
 				'class': 'btn cbi-button cbi-button-action',
@@ -93,6 +102,8 @@ function renderStatus(status) {
 		E('pre', { 'style': 'max-height:200px;overflow:auto;white-space:pre-wrap' },
 			'server = ' + listText(status.ts_server) + '\n' +
 			'rebind_domain = ' + listText(status.ts_rebind) + '\n' +
+			'local = ' + listText(status.dhcp_local) + '\n' +
+			'localservice = ' + (status.localservice || '-') + '\n' +
 			'dhcp_option(119) = ' + listText(status.ts_search))
 	]);
 }
@@ -132,9 +143,9 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'alias_domain', _('Simple domain for tailnet peers'),
-			_('Also publish every tailnet machine in the local DNS under this domain, for example "lan" answers "oracle.lan". Leave empty to disable. Only names known to Tailscale are added; /etc/config/dhcp is not touched.'));
+			_('Publish every tailnet machine, including this router, in the local DNS under this domain: with "home", "oracle.home" resolves to the node\'s Tailscale address. Combined with a split-DNS entry in the Tailscale admin console this gives the whole tailnet a short domain of your own. Leave empty to disable.'));
 		o.default = '';
-		o.placeholder = 'lan';
+		o.placeholder = 'home';
 		o.rmempty = true;
 		o.validate = function(section_id, value) {
 			if (!value)
@@ -143,6 +154,12 @@ return view.extend({
 				return _('Enter a domain such as "lan" or "home.arpa" using lowercase letters, digits, hyphens and dots.');
 			return true;
 		};
+
+		o = s.option(form.Flag, 'accept_tailnet_queries', _('Answer DNS queries from the tailnet'),
+			_('Serve the alias domain to other Tailscale devices and to routed subnets: adds "local=/<domain>/" to dnsmasq and turns off its local-service restriction, which would otherwise drop every query coming from tailscale0. The previous setting is restored when the domain is cleared or this option is turned off.'));
+		o.default = '1';
+		o.rmempty = false;
+		o.depends('alias_domain', '!');
 
 		o = s.option(form.Value, 'interval', _('Check interval (seconds)'),
 			_('How often the background service checks the MagicDNS suffix (30 - 86400 seconds). Enter 0 to stop the background process: interface events and the "Sync now" button keep working, and the router then uses no memory for polling.'));

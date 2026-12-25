@@ -114,11 +114,29 @@ msgstr "未连接"
 msgid "Simple domain for tailnet peers"
 msgstr "Tailscale 节点的简短域名"
 
-msgid "Also publish every tailnet machine in the local DNS under this domain, for example \"lan\" answers \"oracle.lan\". Leave empty to disable. Only names known to Tailscale are added; /etc/config/dhcp is not touched."
-msgstr "把 tailnet 里的每台机器也发布到路由器本地 DNS 的这个域名下，例如填 \"lan\" 就能解析 oracle.lan。留空表示关闭。只添加 Tailscale 已知的名字，不会改动 /etc/config/dhcp。"
+msgid "Publish every tailnet machine, including this router, in the local DNS under this domain: with \"home\", \"oracle.home\" resolves to the node's Tailscale address. Combined with a split-DNS entry in the Tailscale admin console this gives the whole tailnet a short domain of your own. Leave empty to disable."
+msgstr "把 tailnet 里的每台机器（包括这台路由器）都发布到路由器本地 DNS 的这个域名下：填 \"home\" 后，oracle.home 就解析到该节点的 Tailscale 地址。再配合 Tailscale 后台的分域 DNS，整个 tailnet 就都有了属于自己的简短域名。留空表示关闭。"
 
 msgid "Enter a domain such as \"lan\" or \"home.arpa\" using lowercase letters, digits, hyphens and dots."
 msgstr "请输入形如 \"lan\" 或 \"home.arpa\" 的域名，只能用小写字母、数字、连字符和点。"
+
+msgid "Answer DNS queries from the tailnet"
+msgstr "接受 tailnet 的 DNS 查询"
+
+msgid "Serve the alias domain to other Tailscale devices and to routed subnets: adds \"local=/<domain>/\" to dnsmasq and turns off its local-service restriction, which would otherwise drop every query coming from tailscale0. The previous setting is restored when the domain is cleared or this option is turned off."
+msgstr "把这个别名域开放给其它 Tailscale 设备和子网路由后的客户端：会给 dnsmasq 加上 \"local=/<域名>/\"，并关闭它的 local-service 限制（否则来自 tailscale0 的查询会被直接丢弃）。清空域名或关闭此选项时，会恢复原来的设置。"
+
+msgid "Tailnet DNS"
+msgstr "Tailnet DNS"
+
+msgid "ready"
+msgstr "已就绪"
+
+msgid "not ready"
+msgstr "未就绪"
+
+msgid "In the Tailscale admin console, add nameserver %s with \"Restrict to search domain\" set to %s, then add %s to the search domains."
+msgstr "在 Tailscale 后台添加 nameserver %s，打开 \"Restrict to search domain\" 填 %s，再把 %s 加到 search domains 里。"
 
 msgid "Alias domain"
 msgstr "别名域"

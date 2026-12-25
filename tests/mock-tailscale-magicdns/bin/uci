@@ -22,6 +22,22 @@ add_list)
 	value=${arg#*=}
 	printf '%s%s%s\n' "$key" "$TAB" "$value" >> "$STATE"
 	;;
+set)
+	arg=$1
+	key=${arg%%=*}
+	value=${arg#*=}
+	awk -F "$TAB" -v k="$key" -v v="$value" '
+		$1 == k { if (!done) { print k "\t" v; done = 1 } ; next }
+		{ print }
+		END { if (!done) print k "\t" v }
+	' "$STATE" > "$STATE.tmp"
+	mv "$STATE.tmp" "$STATE"
+	;;
+delete)
+	key=$1
+	awk -F "$TAB" -v k="$key" '$1 != k' "$STATE" > "$STATE.tmp"
+	mv "$STATE.tmp" "$STATE"
+	;;
 del_list)
 	arg=$1
 	key=${arg%%=*}
